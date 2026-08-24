@@ -336,7 +336,7 @@
   var W = 0, H = 0;
 
   // ============ LAYOUT (domain: x in [-1,1] sea..land, y in [0,1] surface..lid) ============
-  var groundYFrac = 0.58;
+  var groundYFrac = 0.80;
   var groundY = 0, atmoTop = 0, atmoH = 0;
   var railX = 0, railTop = 0, railBottom = 0;
   var handleR = 14;
@@ -407,18 +407,17 @@
   initParticles();
 
   var K = 0.12;
-  var JITTER = 0.55;
-  var BUOY = 0.5;
+  var JITTER = 0.32;
 
-  function fieldAt(x, y, dt) {
+  // Divergence-free streamfunction psi = dtEff*K*sin(theta)*sin(pi*y), theta=pi*(x+1)/2,
+  // so u=d(psi)/dy, w=-d(psi)/dx: mass-conserving by construction, trajectories are closed
+  // loops around the cell center (coast, mid-height) — a single convective circulation, not
+  // a set of particles that can pile up or drift away.
+  function fieldAt(x, y) {
     var theta = Math.PI * (x + 1) / 2;
     var u = dtEff * K * Math.PI * Math.sin(theta) * Math.cos(Math.PI * y);
     var w = -dtEff * K * (Math.PI / 2) * Math.cos(theta) * Math.sin(Math.PI * y);
-    return { u: u, w: w, theta: theta };
-  }
-
-  function localHeat(theta, y) {
-    return dtEff * Math.sin(theta) * (1 - y);
+    return { u: u, w: w };
   }
 
   // ============ SIM STATE ============
@@ -442,13 +441,11 @@
       var p = particles[i];
       p.px = p.x; p.py = p.y;
       var f = fieldAt(p.x, p.y);
-      var heat = localHeat(f.theta, p.y);
 
       p.x += f.u * dt;
       p.y += f.w * dt;
       p.x += (Math.random() * 2 - 1) * JITTER * dt;
       p.y += (Math.random() * 2 - 1) * JITTER * 0.6 * dt;
-      if (heat > 0) p.y += heat * BUOY * dt;
 
       if (p.x < -1.12 || p.x > 1.12 || p.y < -0.05 || p.y > 1.08) {
         spawnParticle(p);
@@ -484,8 +481,8 @@
   var COL_LAND_NEUTRAL = hexToRgb('#f2e2c0');
   var COL_LAND_HOT = hexToRgb('#e79a4a');
 
-  function particleColor(theta, y) {
-    var t = dtEff * Math.sin(theta) * Math.exp(-2.2 * y);
+  function particleColor(x, y) {
+    var t = dtEff * x * Math.exp(-2.2 * y);
     if (t >= 0) return lerpColor(COL_CREAM, lerpColor(COL_ORANGE, COL_RUST, Math.min(1, t)), Math.min(1, t * 1.6));
     return lerpColor(COL_CREAM, lerpColor(COL_CYAN, COL_NAVY, Math.min(1, -t)), Math.min(1, -t * 1.6));
   }
@@ -596,8 +593,7 @@
     // particles with short motion streaks
     for (var i = 0; i < particles.length; i++) {
       var p = particles[i];
-      var theta = Math.PI * (p.x + 1) / 2;
-      var col = particleColor(theta, p.y);
+      var col = particleColor(p.x, p.y);
       var a = domainToPx(p.px, p.py);
       var b = domainToPx(p.x, p.y);
       ctx.strokeStyle = col;
@@ -613,19 +609,26 @@
       ctx.fill();
     }
 
-    // H/L pressure badges
+    // Four pressure badges: on the warm/rising side, low pressure sits at the ground and
+    // high pressure aloft; on the cool/sinking side it's the reverse. That vertical flip is
+    // exactly what drives the circulation (inflow at the bottom, return flow up top).
     var badgeAlpha = Math.min(1, Math.max(0, (Math.abs(dtEff) - 0.08) / 0.22));
     if (badgeAlpha > 0.01) {
-      var lowOnLand = dtEff > 0;
-      var lowPt = domainToPx(lowOnLand ? 0.5 : -0.5, 0.62);
-      var highPt = domainToPx(lowOnLand ? -0.5 : 0.5, 0.62);
-      drawBadge(lowPt.x, lowPt.y, 'T', '#df2a1e', badgeAlpha);
-      drawBadge(highPt.x, highPt.y, 'H', '#28348f', badgeAlpha);
+      var warmX = dtEff > 0 ? 0.55 : -0.55;
+      var coolX = -warmX;
+      var groundPt = domainToPx(warmX, 0.15);
+      var aloftPt = domainToPx(warmX, 0.85);
+      var groundPtCool = domainToPx(coolX, 0.15);
+      var aloftPtCool = domainToPx(coolX, 0.85);
+      drawBadge(groundPt.x, groundPt.y, 'T', '#df2a1e', badgeAlpha, 'Bodentief', false);
+      drawBadge(aloftPt.x, aloftPt.y, 'H', '#28348f', badgeAlpha, 'Höhenhoch', true);
+      drawBadge(groundPtCool.x, groundPtCool.y, 'H', '#28348f', badgeAlpha, 'Bodenhoch', false);
+      drawBadge(aloftPtCool.x, aloftPtCool.y, 'T', '#df2a1e', badgeAlpha, 'Höhentief', true);
     }
   }
 
-  function drawBadge(x, y, letter, color, alpha) {
-    var r = Math.max(13, W * 0.045);
+  function drawBadge(x, y, letter, color, alpha, caption, captionBelow) {
+    var r = Math.max(12, W * 0.04);
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.fillStyle = '#ffffff';
@@ -640,6 +643,15 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(letter, x, y + 1);
+
+    if (caption) {
+      ctx.font = '800 8.5px Archivo, sans-serif';
+      ctx.fillStyle = '#111111';
+      ctx.textAlign = 'center';
+      var capY = captionBelow ? y + r + 12 : y - r - 7;
+      ctx.fillText(caption.toUpperCase(), x, capY);
+    }
+
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     ctx.restore();
