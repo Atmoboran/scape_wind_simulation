@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
-<title>SCAPE&deg; &mdash; Wind ist Ausgleich</title>
+<title>SCAPE&deg; &mdash; Wetter hei&szlig;t Wind</title>
 <meta name="description" content="Warum weht Wind? Zieh die Sonne &uuml;ber den Horizont und beobachte, wie ungleiche Erw&auml;rmung von Land und Meer einen Druckunterschied &mdash; und damit Seewind oder Landwind &mdash; entstehen l&auml;sst. Ein SCAPE&deg;-Projekt." />
 <meta name="theme-color" content="#f2e2c0" />
 <script>
@@ -251,8 +251,8 @@
       </svg>
     </div>
     <div class="poster-copy">
-      <h1 class="poster-title">Wind ist Ausgleich</h1>
-      <p class="poster-tagline">Ungleiche Erw&auml;rmung schafft Druckunterschiede. Luft str&ouml;mt, um sie auszugleichen.</p>
+      <h1 class="poster-title">Wetter hei&szlig;t Wind</h1>
+      <p class="poster-tagline">Wie Wind entsteht</p>
     </div>
   </div>
 
@@ -270,7 +270,7 @@
 
     <div class="readout" id="readout">
       <div>Status<b id="ro-status">Ruhig &ndash; kein Gef&auml;lle</b></div>
-      <div>Temperaturgef&auml;lle<b id="ro-dt">0&nbsp;&deg;</b></div>
+      <div>Temperaturgef&auml;lle<b id="ro-dt">Land 18&deg; &middot; Meer 18&deg;</b></div>
       <div>Windst&auml;rke
         <div class="dots" id="ro-wind" aria-hidden="true">
           <i></i><i></i><i></i><i></i><i></i>
@@ -375,7 +375,7 @@
   var railFrac = 1 - (S0 * 0.999); // start just below the calm point (barely night), calm-ish
   var dtTarget = 0;
   var dtEff = 0;
-  var TAU = 2.2;
+  var TAU = 2.8;
 
   function sFromRail(rf) { return 1 - rf; }
 
@@ -406,8 +406,8 @@
   }
   initParticles();
 
-  var K = 0.12;
-  var JITTER = 0.32;
+  var K = 0.09;
+  var JITTER = 0.24;
 
   // Divergence-free streamfunction psi = dtEff*K*sin(theta)*sin(pi*y), theta=pi*(x+1)/2,
   // so u=d(psi)/dy, w=-d(psi)/dx: mass-conserving by construction, trajectories are closed
@@ -425,7 +425,7 @@
   var running = true;
   var autoCycle = false;
   var autoT = 0;
-  var AUTO_PERIOD = 26;
+  var AUTO_PERIOD = 52;
   var hintShown = true;
 
   function updatePhysics(dt) {
@@ -468,24 +468,13 @@
     t = Math.min(1, Math.max(0, t));
     return 'rgb(' + Math.round(lerp(c1.r, c2.r, t)) + ',' + Math.round(lerp(c1.g, c2.g, t)) + ',' + Math.round(lerp(c1.b, c2.b, t)) + ')';
   }
-  var COL_NAVY = hexToRgb('#28348f');
-  var COL_CYAN = hexToRgb('#1093c4');
-  var COL_CREAM = hexToRgb('#f2e2c0');
-  var COL_ORANGE = hexToRgb('#ef8f2c');
-  var COL_RUST = hexToRgb('#c65a2a');
-  var COL_SKY_DAY = hexToRgb('#cfe6f6');
+  var COL_SKY_DAY = hexToRgb('#eaf6fb');
   var COL_SKY_NIGHT = hexToRgb('#28348f');
   var COL_SEA_DAY = hexToRgb('#cfe6f6');
-  var COL_SEA_NIGHT = hexToRgb('#1d2a63');
+  var COL_SEA_NIGHT = hexToRgb('#123a52');
   var COL_LAND_COLD = hexToRgb('#d8cdb0');
   var COL_LAND_NEUTRAL = hexToRgb('#f2e2c0');
   var COL_LAND_HOT = hexToRgb('#e79a4a');
-
-  function particleColor(x, y) {
-    var t = dtEff * x * Math.exp(-2.2 * y);
-    if (t >= 0) return lerpColor(COL_CREAM, lerpColor(COL_ORANGE, COL_RUST, Math.min(1, t)), Math.min(1, t * 1.6));
-    return lerpColor(COL_CREAM, lerpColor(COL_CYAN, COL_NAVY, Math.min(1, -t)), Math.min(1, -t * 1.6));
-  }
 
   // ============ RENDER ============
   function render() {
@@ -528,6 +517,9 @@
     ctx.lineTo(W / 2, H);
     ctx.stroke();
 
+    drawWaves();
+    drawPalm();
+
     ctx.font = '700 10px Archivo, sans-serif';
     ctx.fillStyle = 'rgba(17,17,17,0.55)';
     ctx.textBaseline = 'alphabetic';
@@ -535,6 +527,8 @@
     ctx.textAlign = 'right';
     ctx.fillText('LAND', W * 0.94, H - 10);
     ctx.textAlign = 'left';
+
+    drawWindvane();
 
     // sun/moon rail
     ctx.strokeStyle = 'rgba(17,17,17,0.35)';
@@ -590,23 +584,26 @@
       ctx.fill();
     }
 
-    // particles with short motion streaks
+    // particles: kept plain white (with a thin ink edge) so they stay visible against
+    // every background colour in the scene, day or night
+    ctx.lineCap = 'round';
     for (var i = 0; i < particles.length; i++) {
       var p = particles[i];
-      var col = particleColor(p.x, p.y);
       var a = domainToPx(p.px, p.py);
       var b = domainToPx(p.x, p.y);
-      ctx.strokeStyle = col;
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
       ctx.lineWidth = 1.4;
-      ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
       ctx.stroke();
-      ctx.fillStyle = col;
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = 'rgba(17,17,17,0.4)';
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(b.x, b.y, 2.4, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
     }
 
     // Four pressure badges: on the warm/rising side, low pressure sits at the ground and
@@ -657,6 +654,100 @@
     ctx.restore();
   }
 
+  // ============ STATIC SCENERY ============
+  function drawWaves() {
+    ctx.strokeStyle = 'rgba(17,17,17,0.25)';
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    var bandH = H - groundY;
+    var rows = [0.32, 0.58, 0.85];
+    var colsA = [0.06, 0.18, 0.30, 0.42];
+    var colsB = [0.12, 0.24, 0.36];
+    var rad = W * 0.05;
+    for (var r = 0; r < rows.length; r++) {
+      var y = groundY + bandH * rows[r];
+      var cols = (r % 2) ? colsB : colsA;
+      for (var c = 0; c < cols.length; c++) {
+        ctx.beginPath();
+        ctx.arc(W * cols[c], y, rad, Math.PI, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+  }
+
+  function drawPalm() {
+    var baseX = W * 0.6;
+    var baseY = groundY;
+    var topY = groundY - H * 0.15;
+    var lean = W * 0.035;
+
+    ctx.strokeStyle = '#6b6b23';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(baseX, baseY);
+    ctx.quadraticCurveTo(baseX + lean * 0.6, baseY - (baseY - topY) * 0.55, baseX + lean, topY);
+    ctx.stroke();
+
+    var crownX = baseX + lean, crownY = topY;
+    ctx.strokeStyle = '#00954f';
+    ctx.lineWidth = 3.2;
+    var fronds = [-1.15, -0.55, 0, 0.55, 1.15];
+    for (var i = 0; i < fronds.length; i++) {
+      var a = -Math.PI / 2 + fronds[i];
+      var fx = crownX + Math.cos(a) * H * 0.09;
+      var fy = crownY + Math.sin(a) * H * 0.06;
+      ctx.beginPath();
+      ctx.moveTo(crownX, crownY);
+      ctx.quadraticCurveTo(crownX + Math.cos(a) * H * 0.05, crownY + Math.sin(a) * H * 0.02, fx, fy);
+      ctx.stroke();
+    }
+  }
+
+  // Arrow pivots to point with the surface wind; hangs straight down when calm, like a real
+  // vane with no wind to catch. Offset from the sun/moon rail so the two never overlap.
+  function drawWindvane() {
+    var poleX = W * 0.40;
+    var poleBottomY = groundY;
+    var poleTopY = groundY - H * 0.15;
+
+    ctx.strokeStyle = '#111111';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(poleX, poleBottomY);
+    ctx.lineTo(poleX, poleTopY);
+    ctx.stroke();
+
+    var vx = Math.max(-1.1, Math.min(1.1, dtEff));
+    var vy = 0.35;
+    var angle = Math.atan2(vy, vx);
+    var L = H * 0.075;
+    var tipX = poleX + Math.cos(angle) * L;
+    var tipY = poleTopY + Math.sin(angle) * L;
+
+    ctx.strokeStyle = '#df2a1e';
+    ctx.fillStyle = '#df2a1e';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(poleX, poleTopY);
+    ctx.lineTo(tipX, tipY);
+    ctx.stroke();
+
+    var headLen = L * 0.4;
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(tipX - Math.cos(angle - 0.4) * headLen, tipY - Math.sin(angle - 0.4) * headLen);
+    ctx.lineTo(tipX - Math.cos(angle + 0.4) * headLen, tipY - Math.sin(angle + 0.4) * headLen);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#111111';
+    ctx.beginPath();
+    ctx.arc(poleX, poleTopY, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   // ============ READOUT ============
   function fmt1(n) { return n.toFixed(1).replace('.', ','); }
 
@@ -669,8 +760,10 @@
     } else {
       roStatus.textContent = 'Landwind weht → Meer';
     }
-    var degLike = dtEff * 6.5;
-    roDt.textContent = (degLike >= 0 ? '+' : '−') + fmt1(Math.abs(degLike)).replace(',', ',') + ' °';
+    var baseTemp = 18;
+    var landTemp = Math.round(baseTemp + dtEff * 9);
+    var seaTemp = Math.round(baseTemp - dtEff * 1.2);
+    roDt.textContent = 'Land ' + landTemp + '° · Meer ' + seaTemp + '°';
     var lvl = Math.round(Math.min(1, absDt) * 5);
     for (var i = 0; i < windDots.length; i++) {
       windDots[i].classList.toggle('on', i < lvl);
