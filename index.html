@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
 <title>SCAPE&deg; &mdash; Wetter hei&szlig;t Wind</title>
-<meta name="description" content="Warum weht Wind? Starte die Simulation und beobachte, wie ungleiche Erw&auml;rmung von Land und Meer im Tagesverlauf einen Druckunterschied &mdash; und damit Seewind oder Landwind &mdash; entstehen l&auml;sst. Ein SCAPE&deg;-Projekt." />
+<meta name="description" content="Warum weht Wind? Als freie Simulation mit Tag-Nacht-Zyklus oder Schritt f&uuml;r Schritt erkl&auml;rt: wie ungleiche Erw&auml;rmung von Land und Meer einen Druckunterschied &mdash; und damit Seewind oder Landwind &mdash; entstehen l&auml;sst. Ein SCAPE&deg;-Projekt." />
 <meta name="theme-color" content="#f2e2c0" />
 <script>
   (function () {
@@ -122,6 +122,12 @@
 
   main{ padding:0 20px 30px; }
 
+  /* ============ SECTION LABEL ============ */
+  .section-label{
+    font-size:11px; font-weight:800; letter-spacing:.12em; text-transform:uppercase;
+    margin:0 0 12px;
+  }
+
   /* ============ EXPLAINER / BLURB ============ */
   .explainer{ margin:30px 0 10px; }
   .explainer h2{
@@ -132,6 +138,15 @@
   }
   .intro-blurb{ margin:0 0 22px; }
   .intro-blurb p.blurb{ margin-bottom:0; }
+
+  /* ============ MODE TOGGLE ============ */
+  .seg-row{ display:flex; gap:8px; margin-bottom:18px; }
+  .seg-btn{
+    flex:1; border:2px solid var(--ink); background:var(--paper); color:var(--ink);
+    font-family:inherit; font-weight:800; font-size:12px; text-transform:uppercase;
+    letter-spacing:.03em; padding:11px 6px; cursor:pointer; text-align:center;
+  }
+  .seg-btn.active{ background:var(--ink); color:var(--paper); }
 
   /* ============ SIM STAGE ============ */
   .stage-card{
@@ -164,22 +179,34 @@
   .dots i{ width:9px; height:9px; border:2px solid var(--ink); background:var(--paper); flex:none; }
   .dots i.on{ background:var(--red); }
 
+  /* ============ TUTORIAL PANEL ============ */
+  .tutorial-progress{
+    font-size:10px; font-weight:800; letter-spacing:.1em; text-transform:uppercase;
+    margin-bottom:8px; opacity:.6;
+  }
+  .tutorial-caption{
+    border:2px solid var(--ink); background:var(--cream);
+    padding:16px 18px; margin-bottom:16px;
+    font-size:14.5px; font-weight:600; line-height:1.55;
+  }
+
   /* ============ CTA / CONTROLS ============ */
   .btn-row{ display:flex; gap:10px; }
 
-  #sim-primary, #sim-reset{
+  .btn-primary, .btn-secondary{
     display:flex; align-items:center; justify-content:center; gap:10px;
     width:100%;
     font-family:inherit; font-weight:800; font-size:15px; text-transform:uppercase; letter-spacing:.02em;
     padding:16px 20px; cursor:pointer;
     border:2px solid var(--ink);
   }
-  #sim-primary{ background:var(--bright-yellow); color:var(--ink); flex:1.4; }
-  #sim-reset{ background:var(--paper); color:var(--ink); flex:1; }
-  #sim-primary svg, #sim-reset svg{width:19px; height:19px; flex:none;}
-  #sim-primary .sub, #sim-reset .sub{
+  .btn-primary{ background:var(--bright-yellow); color:var(--ink); flex:1.4; }
+  .btn-secondary{ background:var(--paper); color:var(--ink); flex:1; }
+  .btn-primary svg, .btn-secondary svg{ width:19px; height:19px; flex:none; }
+  .btn-primary .sub, .btn-secondary .sub{
     display:block; font-size:10.5px; font-weight:600; text-transform:none; letter-spacing:0; opacity:.75; margin-top:1px;
   }
+  .btn-secondary:disabled{ opacity:.35; cursor:default; }
 
   .hint{
     margin-top:12px; font-size:11.5px; font-weight:500; color:var(--ink); text-align:center;
@@ -202,11 +229,14 @@
   :root[data-view="desktop"] .stage-card{
     max-width:460px; margin-left:auto; margin-right:auto;
   }
-  :root[data-view="desktop"] .btn-row{ max-width:460px; margin:0 auto; }
-  :root[data-view="desktop"] #sim-primary, :root[data-view="desktop"] #sim-reset{
+  :root[data-view="desktop"] .seg-row,
+  :root[data-view="desktop"] .btn-row,
+  :root[data-view="desktop"] .tutorial-caption{ max-width:460px; margin-left:auto; margin-right:auto; }
+  :root[data-view="desktop"] .tutorial-caption{ margin-bottom:16px; }
+  :root[data-view="desktop"] .btn-primary, :root[data-view="desktop"] .btn-secondary, :root[data-view="desktop"] .seg-btn{
     cursor:pointer;
   }
-  :root[data-view="desktop"] #sim-primary:hover, :root[data-view="desktop"] #sim-reset:hover{
+  :root[data-view="desktop"] .btn-primary:hover, :root[data-view="desktop"] .btn-secondary:hover{
     opacity:.85;
   }
 </style>
@@ -247,7 +277,13 @@
 
   <main>
     <div class="intro-blurb">
-      <p class="blurb"><b>So funktioniert's:</b> Dr&uuml;cke unten auf <b>Start</b> und beobachte einen vollen Tag-Nacht-Zyklus. Land und Meer erw&auml;rmen sich unterschiedlich schnell, und aus diesem Unterschied entsteht ganz von selbst Wind. Beobachte die Luftmolek&uuml;le dabei genau.</p>
+      <p class="blurb"><b>So funktioniert's:</b> W&auml;hle unten einen Modus &mdash; als freie Simulation mit Tag-Nacht-Zyklus, oder Schritt f&uuml;r Schritt mit kurzen Erkl&auml;rungen. Land und Meer erw&auml;rmen sich unterschiedlich schnell, und aus diesem Unterschied entsteht ganz von selbst Wind.</p>
+    </div>
+
+    <div class="section-label">Modus</div>
+    <div class="seg-row" id="mode-row">
+      <button class="seg-btn active" id="mode-sim-btn" type="button">Simulation</button>
+      <button class="seg-btn" id="mode-tutorial-btn" type="button">Schritt f&uuml;r Schritt</button>
     </div>
 
     <div class="stage-card">
@@ -256,33 +292,44 @@
       </div>
     </div>
 
-    <div class="readout" id="readout">
-      <div>Status<b id="ro-status">Ruhig &ndash; kein Gef&auml;lle</b></div>
-      <div>Temperaturgef&auml;lle<b id="ro-dt">Land 18&deg; &middot; Meer 18&deg;</b></div>
-      <div>Windst&auml;rke
-        <div class="dots" id="ro-wind" aria-hidden="true">
-          <i></i><i></i><i></i><i></i><i></i>
+    <div id="sim-panel">
+      <div class="readout" id="readout">
+        <div>Status<b id="ro-status">Ruhig &ndash; kein Gef&auml;lle</b></div>
+        <div>Temperaturgef&auml;lle<b id="ro-dt">Land 18&deg; &middot; Meer 18&deg;</b></div>
+        <div>Windst&auml;rke
+          <div class="dots" id="ro-wind" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i>
+          </div>
         </div>
+        <div>Uhrzeit<b id="ro-clock">04:36</b></div>
       </div>
-      <div>Uhrzeit<b id="ro-clock">04:36</b></div>
+
+      <div class="btn-row">
+        <button id="sim-primary" class="btn-primary" type="button">
+          <svg id="sim-primary-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4l14 8-14 8V4z" fill="currentColor" stroke="none"/></svg>
+          <span>
+            <span id="sim-primary-label">Start</span>
+            <span class="sub" id="sim-primary-sub">Tag-Nacht-Zyklus beginnt</span>
+          </span>
+        </button>
+        <button id="sim-reset" class="btn-secondary" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg>
+          <span>
+            <span>Reset</span>
+          </span>
+        </button>
+      </div>
+      <div class="hint" id="hint">Warme Luft steigt auf, kalte sinkt &mdash; Wind f&uuml;llt die L&uuml;cke am Boden.</div>
     </div>
 
-    <div class="btn-row">
-      <button id="sim-primary">
-        <svg id="sim-primary-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4l14 8-14 8V4z" fill="currentColor" stroke="none"/></svg>
-        <span>
-          <span id="sim-primary-label">Start</span>
-          <span class="sub" id="sim-primary-sub">Tag-Nacht-Zyklus beginnt</span>
-        </span>
-      </button>
-      <button id="sim-reset">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg>
-        <span>
-          <span>Reset</span>
-        </span>
-      </button>
+    <div id="tutorial-panel" style="display:none">
+      <div class="tutorial-progress" id="tutorial-progress">Schritt 1 von 7</div>
+      <div class="tutorial-caption" id="tutorial-caption">&nbsp;</div>
+      <div class="btn-row">
+        <button id="tutorial-back" class="btn-secondary" type="button">Zur&uuml;ck</button>
+        <button id="tutorial-next" class="btn-primary" type="button">Weiter</button>
+      </div>
     </div>
-    <div class="hint" id="hint">Warme Luft steigt auf, kalte sinkt &mdash; Wind f&uuml;llt die L&uuml;cke am Boden.</div>
 
     <div class="explainer">
       <h2>Warum weht &uuml;berhaupt Wind?</h2>
@@ -320,6 +367,15 @@
   var roClock = document.getElementById('ro-clock');
   var windDots = document.getElementById('ro-wind').children;
 
+  var modeSimBtn = document.getElementById('mode-sim-btn');
+  var modeTutorialBtn = document.getElementById('mode-tutorial-btn');
+  var simPanel = document.getElementById('sim-panel');
+  var tutorialPanel = document.getElementById('tutorial-panel');
+  var tutorialProgress = document.getElementById('tutorial-progress');
+  var tutorialCaption = document.getElementById('tutorial-caption');
+  var tutorialBackBtn = document.getElementById('tutorial-back');
+  var tutorialNextBtn = document.getElementById('tutorial-next');
+
   var dpr = Math.min(window.devicePixelRatio || 1, 2);
   var W = 0, H = 0;
 
@@ -350,10 +406,9 @@
     };
   }
 
-  // ============ DAY/NIGHT CYCLE ============
-  // The whole simulation is driven by a single clock, cycleT, which only advances while
-  // running. s(phase) is the same "how much like noon" curve used before, just now derived
-  // from elapsed time instead of a hand-dragged slider — phase 0 = midnight, 0.5 = noon.
+  // ============ DAY/NIGHT CYCLE (sim mode) ============
+  // The simulation is driven by a single clock, cycleT, which only advances while running.
+  // s(phase) is "how much like noon" — phase 0 = midnight, 0.5 = noon.
   var S0 = 0.32; // crossover: calm dawn / dusk, no gradient
   var DT_DAY = 1.0;
   var DT_NIGHT = 0.55;
@@ -382,6 +437,45 @@
     dtTarget = dtTargetFromS(sVal);
   }
   updatePhaseAndS();
+
+  // ============ TUTORIAL STEPS ============
+  // Every step drives the exact same physics field as the free simulation (dtEff), just at
+  // a chosen strength — nothing here is a simplified stand-in. What changes step to step is
+  // only which parts we've already introduced (badges) and how far the real field has ramped.
+  var TUTORIAL_STEPS = [
+    {
+      caption: 'Die Sonne scheint gleich stark auf Land und Meer. Noch ist alles im Gleichgewicht — die Luftmoleküle bewegen sich nur ungerichtet.',
+      dtEff: 0, landHeat: 0, badges: {}
+    },
+    {
+      caption: 'Land hat kaum Wärmekapazität und wird in der Sonne schnell warm. Das Meer speichert Wärme in einer viel dickeren Schicht und bleibt fast unverändert.',
+      dtEff: 0, landHeat: 1, badges: {}
+    },
+    {
+      caption: 'Warme Luft dehnt sich aus und wird leichter als ihre Umgebung — über dem Land beginnt sie aufzusteigen.',
+      dtEff: 0.35, landHeat: 1, badges: {}
+    },
+    {
+      caption: 'Weil hier ständig Luft nach oben abwandert, sinkt am Boden über dem Land der Druck: Es entsteht ein Bodentief.',
+      dtEff: 0.55, landHeat: 1, badges: { groundWarm: true }
+    },
+    {
+      caption: 'Oben angekommen, staut sich die aufgestiegene Luft und strömt seitlich in Richtung Meer ab — dort bildet sich in der Höhe ein Hoch.',
+      dtEff: 0.75, landHeat: 1, badges: { groundWarm: true, aloftWarm: true }
+    },
+    {
+      caption: 'Über dem Meer sinkt diese Luft wieder ab. Das drückt sie zusammen: Am Boden entsteht dort ein Hoch, in der Höhe bleibt ein Tief zurück.',
+      dtEff: 0.9, landHeat: 1, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }
+    },
+    {
+      caption: 'Der Druckunterschied am Boden treibt jetzt kühlere Luft vom Meer zum Land — das ist der Seewind. Nachts kühlt das Land schneller aus als das Meer, und der ganze Kreislauf dreht sich um.',
+      dtEff: 1.0, landHeat: 1, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }
+    }
+  ];
+
+  // ============ MODE ============
+  var mode = 'sim'; // 'sim' | 'tutorial'
+  var tutorialIndex = 0;
 
   // ============ PARTICLES ============
   var N_PART = 220;
@@ -419,8 +513,12 @@
   var running = false;
 
   function updatePhysics(dt) {
-    cycleT += dt;
-    updatePhaseAndS();
+    if (mode === 'sim') {
+      cycleT += dt;
+      updatePhaseAndS();
+    } else {
+      dtTarget = TUTORIAL_STEPS[tutorialIndex].dtEff;
+    }
     dtEff += (dtTarget - dtEff) * Math.min(1, dt / TAU);
 
     for (var i = 0; i < particles.length; i++) {
@@ -452,13 +550,68 @@
     t = Math.min(1, Math.max(0, t));
     return 'rgb(' + Math.round(lerp(c1.r, c2.r, t)) + ',' + Math.round(lerp(c1.g, c2.g, t)) + ',' + Math.round(lerp(c1.b, c2.b, t)) + ')';
   }
-  var COL_SKY_DAY = hexToRgb('#eaf6fb');
-  var COL_SKY_NIGHT = hexToRgb('#28348f');
+  var COL_NIGHT_SKY = hexToRgb('#1c2456');
+  var COL_GLOW_SKY = hexToRgb('#f6cf9e');
+  var COL_DAY_SKY = hexToRgb('#eaf6fb');
   var COL_SEA_DAY = hexToRgb('#cfe6f6');
   var COL_SEA_NIGHT = hexToRgb('#123a52');
   var COL_LAND_COLD = hexToRgb('#d8cdb0');
   var COL_LAND_NEUTRAL = hexToRgb('#f2e2c0');
   var COL_LAND_HOT = hexToRgb('#e79a4a');
+
+  // Straight RGB lerping from dark navy to pale peach passes through a muddy brown, since the
+  // two hues sit almost opposite each other on the wheel. Going through hue/saturation/
+  // lightness instead keeps the sunrise/sunset transition looking like sky, not mud.
+  function rgbToHsl(c) {
+    var r = c.r / 255, g = c.g / 255, b = c.b / 255;
+    var max = Math.max(r, g, b), min = Math.min(r, g, b);
+    var h = 0, s = 0, l = (max + min) / 2;
+    if (max !== min) {
+      var d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h /= 6;
+    }
+    return { h: h, s: s, l: l };
+  }
+  function hue2rgb(p, q, t) {
+    if (t < 0) t += 1;
+    if (t > 1) t -= 1;
+    if (t < 1 / 6) return p + (q - p) * 6 * t;
+    if (t < 1 / 2) return q;
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+    return p;
+  }
+  function lerpHue(h1, h2, t) {
+    var d = h2 - h1;
+    if (d > 0.5) d -= 1;
+    if (d < -0.5) d += 1;
+    return ((h1 + d * t) % 1 + 1) % 1;
+  }
+  function lerpColorHSL(c1, c2, t) {
+    t = Math.min(1, Math.max(0, t));
+    var a = rgbToHsl(c1), b = rgbToHsl(c2);
+    var h = lerpHue(a.h, b.h, t), s = lerp(a.s, b.s, t), l = lerp(a.l, b.l, t);
+    var r, g, bl;
+    if (s === 0) { r = g = bl = l; }
+    else {
+      var q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+      var p = 2 * l - q;
+      r = hue2rgb(p, q, h + 1 / 3); g = hue2rgb(p, q, h); bl = hue2rgb(p, q, h - 1 / 3);
+    }
+    return 'rgb(' + Math.round(r * 255) + ',' + Math.round(g * 255) + ',' + Math.round(bl * 255) + ')';
+  }
+
+  // Sky colour cycles through four stops across the day: deep night, a warm dawn/dusk glow,
+  // and the pale midday sky — not just a two-colour day/night blend.
+  function skyColorAt(ph) {
+    if (ph < DAWN) return lerpColorHSL(COL_NIGHT_SKY, COL_GLOW_SKY, ph / DAWN);
+    if (ph < 0.5) return lerpColor(COL_GLOW_SKY, COL_DAY_SKY, (ph - DAWN) / (0.5 - DAWN));
+    if (ph < DUSK) return lerpColor(COL_DAY_SKY, COL_GLOW_SKY, (ph - 0.5) / (DUSK - 0.5));
+    return lerpColorHSL(COL_GLOW_SKY, COL_NIGHT_SKY, (ph - DUSK) / (1 - DUSK));
+  }
 
   // ============ CLOCK ============
   function fmtClock(hoursFloat) {
@@ -471,11 +624,11 @@
 
   // ============ RENDER ============
   function render() {
-    var night = Math.min(1, Math.max(0, (S0 - sVal) / S0));
-
-    ctx.fillStyle = lerpColor(COL_SKY_DAY, COL_SKY_NIGHT, night * 0.85);
+    var skyPhase = mode === 'sim' ? phase : 0.5;
+    ctx.fillStyle = skyColorAt(skyPhase);
     ctx.fillRect(0, 0, W, H);
 
+    var night = mode === 'sim' ? Math.min(1, Math.max(0, (S0 - sVal) / S0)) : 0;
     if (night > 0.15) {
       ctx.fillStyle = 'rgba(255,255,255,' + (0.5 * night) + ')';
       var stars = [[0.08,0.08],[0.18,0.2],[0.3,0.06],[0.62,0.1],[0.78,0.18],[0.88,0.07],[0.42,0.15],[0.7,0.05]];
@@ -486,8 +639,14 @@
       }
     }
 
-    var landHeatT = Math.max(0, (sVal - S0) / (1 - S0));
-    var landColdT = Math.max(0, (S0 - sVal) / S0);
+    var landHeatT, landColdT;
+    if (mode === 'sim') {
+      landHeatT = Math.max(0, (sVal - S0) / (1 - S0));
+      landColdT = Math.max(0, (S0 - sVal) / S0);
+    } else {
+      landHeatT = TUTORIAL_STEPS[tutorialIndex].landHeat;
+      landColdT = 0;
+    }
     var landColor = landHeatT > 0
       ? lerpColor(COL_LAND_NEUTRAL, COL_LAND_HOT, landHeatT)
       : lerpColor(COL_LAND_NEUTRAL, COL_LAND_COLD, landColdT);
@@ -522,52 +681,55 @@
 
     drawWindvane();
 
-    // Sun: only above the horizon between the dawn and dusk calm-crossings, arcing from one
-    // side of the sky to the other. No moon at night — a moon arcing the same way would look
-    // like it's what flips the wind, which it isn't; the clock is the honest night indicator.
-    var dayFrac = (phase - DAWN) / (DUSK - DAWN);
-    if (dayFrac >= 0 && dayFrac <= 1) {
-      var sunX = lerp(W * 0.15, W * 0.85, dayFrac);
-      var sunLowY = atmoTop + (groundY - atmoTop) * 0.78;
-      var sunHighY = atmoTop + (groundY - atmoTop) * 0.08;
-      var sunY = lerp(sunLowY, sunHighY, Math.sin(Math.PI * dayFrac));
+    if (mode === 'sim') {
+      // Sun: rises and sets on a fixed vertical line above the coastline, only above the
+      // horizon between the dawn and dusk calm-crossings. No moon at night — that would risk
+      // looking like the moon is what flips the wind, which it isn't. The clock (below) is
+      // the honest night indicator instead.
+      var dayFrac = (phase - DAWN) / (DUSK - DAWN);
+      if (dayFrac >= 0 && dayFrac <= 1) {
+        var sunX = W * 0.5;
+        var sunLowY = atmoTop + (groundY - atmoTop) * 0.55;
+        var sunHighY = atmoTop + (groundY - atmoTop) * 0.08;
+        var sunY = lerp(sunLowY, sunHighY, Math.sin(Math.PI * dayFrac));
 
-      var glowR = sunR * (1.6 + 0.5 * landHeatT);
-      var grad = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, glowR);
-      grad.addColorStop(0, 'rgba(255,228,0,' + (0.35 * (0.4 + landHeatT)) + ')');
-      grad.addColorStop(1, 'rgba(255,228,0,0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(sunX, sunY, glowR, 0, Math.PI * 2);
-      ctx.fill();
-
-      var nRays = 8;
-      ctx.strokeStyle = '#ef8f2c';
-      ctx.lineWidth = 2.5;
-      ctx.lineCap = 'round';
-      for (var ri = 0; ri < nRays; ri++) {
-        var a = (ri / nRays) * Math.PI * 2;
-        var r1 = sunR + 4, r2 = sunR + 9 + 3 * landHeatT;
+        var glowR = sunR * (1.6 + 0.5 * landHeatT);
+        var grad = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, glowR);
+        grad.addColorStop(0, 'rgba(255,228,0,' + (0.35 * (0.4 + landHeatT)) + ')');
+        grad.addColorStop(1, 'rgba(255,228,0,0)');
+        ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.moveTo(sunX + Math.cos(a) * r1, sunY + Math.sin(a) * r1);
-        ctx.lineTo(sunX + Math.cos(a) * r2, sunY + Math.sin(a) * r2);
+        ctx.arc(sunX, sunY, glowR, 0, Math.PI * 2);
+        ctx.fill();
+
+        var nRays = 8;
+        ctx.strokeStyle = '#ef8f2c';
+        ctx.lineWidth = 2.5;
+        ctx.lineCap = 'round';
+        for (var ri = 0; ri < nRays; ri++) {
+          var a = (ri / nRays) * Math.PI * 2;
+          var r1 = sunR + 4, r2 = sunR + 9 + 3 * landHeatT;
+          ctx.beginPath();
+          ctx.moveTo(sunX + Math.cos(a) * r1, sunY + Math.sin(a) * r1);
+          ctx.lineTo(sunX + Math.cos(a) * r2, sunY + Math.sin(a) * r2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = lerpColor(hexToRgb('#ffe400'), hexToRgb('#ef8f2c'), 0.3);
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+        ctx.fill();
         ctx.stroke();
       }
-      ctx.fillStyle = lerpColor(hexToRgb('#ffe400'), hexToRgb('#ef8f2c'), 0.3);
-      ctx.strokeStyle = '#111111';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
 
-    // clock, top-right — the neutral "what time is it" readout that replaces a moon
-    ctx.font = '800 11px Archivo, sans-serif';
-    ctx.fillStyle = 'rgba(17,17,17,0.7)';
-    ctx.textAlign = 'right';
-    ctx.fillText(fmtClock(phase * 24), W * 0.94, atmoTop * 0.62);
-    ctx.textAlign = 'left';
+      // clock, top-right — the neutral "what time is it" readout that replaces a moon
+      ctx.font = '800 11px Archivo, sans-serif';
+      ctx.fillStyle = 'rgba(17,17,17,0.7)';
+      ctx.textAlign = 'right';
+      ctx.fillText(fmtClock(phase * 24), W * 0.94, atmoTop * 0.62);
+      ctx.textAlign = 'left';
+    }
 
     // particles: kept plain white (with a thin ink edge) so they stay visible against
     // every background colour in the scene, day or night
@@ -593,20 +755,33 @@
 
     // Four pressure badges: on the warm/rising side, low pressure sits at the ground and
     // high pressure aloft; on the cool/sinking side it's the reverse. That vertical flip is
-    // exactly what drives the circulation (inflow at the bottom, return flow up top).
-    var badgeAlpha = Math.min(1, Math.max(0, (Math.abs(dtEff) - 0.08) / 0.22));
-    if (badgeAlpha > 0.01) {
-      var warmX = dtEff > 0 ? 0.55 : -0.55;
-      var coolX = -warmX;
-      var groundPt = domainToPx(warmX, 0.15);
-      var aloftPt = domainToPx(warmX, 0.85);
-      var groundPtCool = domainToPx(coolX, 0.15);
-      var aloftPtCool = domainToPx(coolX, 0.85);
-      drawBadge(groundPt.x, groundPt.y, 'T', '#df2a1e', badgeAlpha, 'Bodentief', false);
-      drawBadge(aloftPt.x, aloftPt.y, 'H', '#28348f', badgeAlpha, 'Höhenhoch', true);
-      drawBadge(groundPtCool.x, groundPtCool.y, 'H', '#28348f', badgeAlpha, 'Bodenhoch', false);
-      drawBadge(aloftPtCool.x, aloftPtCool.y, 'T', '#df2a1e', badgeAlpha, 'Höhentief', true);
+    // exactly what drives the circulation (inflow at the bottom, return flow up top). In the
+    // tutorial, which of the four is visible is driven explicitly by the current step; in the
+    // free simulation all four fade in together once the gradient is strong enough to matter.
+    if (mode === 'sim') {
+      var badgeAlpha = Math.min(1, Math.max(0, (Math.abs(dtEff) - 0.08) / 0.22));
+      if (badgeAlpha > 0.01) {
+        drawPressureBadges({ groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, badgeAlpha);
+      }
+    } else {
+      var stepBadges = TUTORIAL_STEPS[tutorialIndex].badges;
+      if (stepBadges.groundWarm || stepBadges.aloftWarm || stepBadges.groundCool || stepBadges.aloftCool) {
+        drawPressureBadges(stepBadges, 1);
+      }
     }
+  }
+
+  function drawPressureBadges(showSet, alpha) {
+    var warmX = dtEff >= 0 ? 0.55 : -0.55;
+    var coolX = -warmX;
+    var groundPt = domainToPx(warmX, 0.15);
+    var aloftPt = domainToPx(warmX, 0.85);
+    var groundPtCool = domainToPx(coolX, 0.15);
+    var aloftPtCool = domainToPx(coolX, 0.85);
+    if (showSet.groundWarm) drawBadge(groundPt.x, groundPt.y, 'T', '#df2a1e', alpha, 'Bodentief', false);
+    if (showSet.aloftWarm) drawBadge(aloftPt.x, aloftPt.y, 'H', '#28348f', alpha, 'Höhenhoch', true);
+    if (showSet.groundCool) drawBadge(groundPtCool.x, groundPtCool.y, 'H', '#28348f', alpha, 'Bodenhoch', false);
+    if (showSet.aloftCool) drawBadge(aloftPtCool.x, aloftPtCool.y, 'T', '#df2a1e', alpha, 'Höhentief', true);
   }
 
   function drawBadge(x, y, letter, color, alpha, caption, captionBelow) {
@@ -785,7 +960,7 @@
     roClock.textContent = fmtClock(phase * 24);
   }
 
-  // ============ CONTROLS ============
+  // ============ SIM CONTROLS ============
   var ICON_PLAY = '<path d="M6 4l14 8-14 8V4z" fill="currentColor" stroke="none"/>';
   var ICON_PAUSE = '<path d="M8 5v14M16 5v14"/>';
 
@@ -827,6 +1002,64 @@
     updatePrimaryButton();
   });
 
+  // ============ MODE SWITCHING ============
+  function enterSimMode() {
+    mode = 'sim';
+    modeSimBtn.classList.add('active');
+    modeTutorialBtn.classList.remove('active');
+    simPanel.style.display = '';
+    tutorialPanel.style.display = 'none';
+    simState = SIM_SETUP;
+    running = false;
+    cycleT = 0;
+    updatePhaseAndS();
+    dtEff = 0;
+    initParticles();
+    updatePrimaryButton();
+  }
+
+  function enterTutorialMode() {
+    mode = 'tutorial';
+    modeSimBtn.classList.remove('active');
+    modeTutorialBtn.classList.add('active');
+    simPanel.style.display = 'none';
+    tutorialPanel.style.display = '';
+    tutorialIndex = 0;
+    dtEff = 0;
+    dtTarget = 0;
+    initParticles();
+    updateTutorialUI();
+  }
+
+  modeSimBtn.addEventListener('click', function () { if (mode !== 'sim') enterSimMode(); });
+  modeTutorialBtn.addEventListener('click', function () { if (mode !== 'tutorial') enterTutorialMode(); });
+
+  // ============ TUTORIAL CONTROLS ============
+  function updateTutorialUI() {
+    var step = TUTORIAL_STEPS[tutorialIndex];
+    var isLast = tutorialIndex === TUTORIAL_STEPS.length - 1;
+    tutorialCaption.textContent = step.caption;
+    tutorialProgress.textContent = 'Schritt ' + (tutorialIndex + 1) + ' von ' + TUTORIAL_STEPS.length;
+    tutorialBackBtn.disabled = tutorialIndex === 0;
+    tutorialNextBtn.textContent = isLast ? 'Zur Simulation' : 'Weiter';
+  }
+
+  tutorialNextBtn.addEventListener('click', function () {
+    if (tutorialIndex < TUTORIAL_STEPS.length - 1) {
+      tutorialIndex++;
+      updateTutorialUI();
+    } else {
+      enterSimMode();
+    }
+  });
+
+  tutorialBackBtn.addEventListener('click', function () {
+    if (tutorialIndex > 0) {
+      tutorialIndex--;
+      updateTutorialUI();
+    }
+  });
+
   // ============ VIEW MODE (phone / desktop) ============
   var VIEW_STORAGE_KEY = 'scapeViewMode';
   var MOBILE_QUERY = '(max-width: 699px)';
@@ -865,7 +1098,7 @@
   function frame(now) {
     var dt = Math.min((now - lastT) / 1000, 0.05);
     lastT = now;
-    if (running) updatePhysics(dt);
+    if (mode === 'tutorial' || running) updatePhysics(dt);
     render();
     updateReadout();
     requestAnimationFrame(frame);
