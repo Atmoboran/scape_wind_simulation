@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
 <title>SCAPE&deg; &mdash; Wetter hei&szlig;t Wind</title>
-<meta name="description" content="Warum weht Wind? Als freie Simulation mit Tag-Nacht-Zyklus oder Schritt f&uuml;r Schritt erkl&auml;rt: wie ungleiche Erw&auml;rmung von Land und Meer einen Druckunterschied &mdash; und damit Seewind oder Landwind &mdash; entstehen l&auml;sst. Ein SCAPE&deg;-Projekt." />
+<meta name="description" content="Warum weht Wind? Schritt f&uuml;r Schritt erkl&auml;rt, oder als freie Simulation mit Tag-Nacht-Zyklus: wie ungleiche Erw&auml;rmung von Land und Meer einen Druckunterschied &mdash; und damit Seewind oder Landwind &mdash; entstehen l&auml;sst. Ein SCAPE&deg;-Projekt." />
 <meta name="theme-color" content="#f2e2c0" />
 <script>
   (function () {
@@ -189,6 +189,7 @@
     padding:16px 18px; margin-bottom:16px;
     font-size:14.5px; font-weight:600; line-height:1.55;
   }
+  .tutorial-caption.note{ background:var(--paper); font-style:italic; font-weight:500; }
 
   /* ============ CTA / CONTROLS ============ */
   .btn-row{ display:flex; gap:10px; }
@@ -277,13 +278,13 @@
 
   <main>
     <div class="intro-blurb">
-      <p class="blurb"><b>So funktioniert's:</b> W&auml;hle unten einen Modus &mdash; als freie Simulation mit Tag-Nacht-Zyklus, oder Schritt f&uuml;r Schritt mit kurzen Erkl&auml;rungen. Land und Meer erw&auml;rmen sich unterschiedlich schnell, und aus diesem Unterschied entsteht ganz von selbst Wind.</p>
+      <p class="blurb"><b>So funktioniert's:</b> Du startest Schritt f&uuml;r Schritt mit kurzen Erkl&auml;rungen. Wechsle oben jederzeit zur freien Simulation mit Tag-Nacht-Zyklus. Land und Meer erw&auml;rmen sich unterschiedlich schnell, und aus diesem Unterschied entsteht ganz von selbst Wind.</p>
     </div>
 
     <div class="section-label">Modus</div>
     <div class="seg-row" id="mode-row">
-      <button class="seg-btn active" id="mode-sim-btn" type="button">Simulation</button>
-      <button class="seg-btn" id="mode-tutorial-btn" type="button">Schritt f&uuml;r Schritt</button>
+      <button class="seg-btn" id="mode-sim-btn" type="button">Simulation</button>
+      <button class="seg-btn active" id="mode-tutorial-btn" type="button">Schritt f&uuml;r Schritt</button>
     </div>
 
     <div class="stage-card">
@@ -292,7 +293,7 @@
       </div>
     </div>
 
-    <div id="sim-panel">
+    <div id="sim-panel" style="display:none">
       <div class="readout" id="readout">
         <div>Status<b id="ro-status">Ruhig &ndash; kein Gef&auml;lle</b></div>
         <div>Temperaturgef&auml;lle<b id="ro-dt">Land 18&deg; &middot; Meer 18&deg;</b></div>
@@ -322,11 +323,11 @@
       <div class="hint" id="hint">Warme Luft steigt auf, kalte sinkt &mdash; Wind f&uuml;llt die L&uuml;cke am Boden.</div>
     </div>
 
-    <div id="tutorial-panel" style="display:none">
-      <div class="tutorial-progress" id="tutorial-progress">Schritt 1 von 7</div>
-      <div class="tutorial-caption" id="tutorial-caption">&nbsp;</div>
+    <div id="tutorial-panel">
+      <div class="tutorial-progress" id="tutorial-progress">Schritt 1 von 9</div>
+      <div class="tutorial-caption" id="tutorial-caption">Es ist fr&uuml;h am Morgen. Die Sonne scheint bereits &mdash; aber Land und Meer sind noch gleich warm. Ohne Temperaturunterschied gibt es keinen Wind: Die Luft bewegt sich nur ungerichtet.</div>
       <div class="btn-row">
-        <button id="tutorial-back" class="btn-secondary" type="button">Zur&uuml;ck</button>
+        <button id="tutorial-back" class="btn-secondary" type="button" disabled>Zur&uuml;ck</button>
         <button id="tutorial-next" class="btn-primary" type="button">Weiter</button>
       </div>
     </div>
@@ -440,45 +441,55 @@
 
   // ============ TUTORIAL STEPS ============
   // Every step drives the exact same physics field as the free simulation (dtEff), just at
-  // a chosen strength — nothing here is a simplified stand-in. What changes step to step is
-  // only which parts we've already introduced (badges) and how far the real field has ramped.
+  // a chosen strength — nothing here is a simplified stand-in field. What changes step to
+  // step is only which parts we've already introduced (badges, a soft "look here" highlight)
+  // and how far the real, mass-conserving circulation has ramped up.
+  var TUTORIAL_SUN_DAYFRAC = 0.18; // fixed "still morning" sun position throughout
   var TUTORIAL_STEPS = [
     {
-      caption: 'Die Sonne scheint gleich stark auf Land und Meer. Noch ist alles im Gleichgewicht — die Luftmoleküle bewegen sich nur ungerichtet.',
-      dtEff: 0, landHeat: 0, badges: {}
+      caption: 'Es ist früh am Morgen. Die Sonne scheint bereits — aber Land und Meer sind noch gleich warm. Ohne Temperaturunterschied gibt es keinen Wind: Die Luft bewegt sich nur ungerichtet.',
+      dtEff: 0, landHeat: 0, badges: {}, highlight: null
     },
     {
-      caption: 'Land hat kaum Wärmekapazität und wird in der Sonne schnell warm. Das Meer speichert Wärme in einer viel dickeren Schicht und bleibt fast unverändert.',
-      dtEff: 0, landHeat: 1, badges: {}
+      caption: 'Land speichert Wärme kaum. Das Meer dagegen sehr viel. In der Sonne wird das Land deshalb viel schneller warm als das Meer.',
+      dtEff: 0, landHeat: 1, badges: {}, highlight: null
     },
     {
-      caption: 'Warme Luft dehnt sich aus und wird leichter als ihre Umgebung — über dem Land beginnt sie aufzusteigen.',
-      dtEff: 0.35, landHeat: 1, badges: {}
+      caption: 'Warme Luft ist leichter als kalte Luft und steigt auf. Über dem warmen Land beginnt sie deshalb, nach oben zu strömen. Schau, wie sich die Luft dort oben sammelt.',
+      dtEff: 0.5, landHeat: 1, badges: {}, highlight: { x: 0.55, y: 0.5, rFrac: 0.24 }
     },
     {
-      caption: 'Weil hier ständig Luft nach oben abwandert, sinkt am Boden über dem Land der Druck: Es entsteht ein Bodentief.',
-      dtEff: 0.55, landHeat: 1, badges: { groundWarm: true }
+      caption: 'Weil hier ständig Luft nach oben abwandert, wird es am Boden über dem Land eng — der Druck sinkt. Das nennt man ein Bodentief.',
+      dtEff: 0.6, landHeat: 1, badges: { groundWarm: true }, highlight: { x: 0.55, y: 0.1, rFrac: 0.14 }
     },
     {
-      caption: 'Oben angekommen, staut sich die aufgestiegene Luft und strömt seitlich in Richtung Meer ab — dort bildet sich in der Höhe ein Hoch.',
-      dtEff: 0.75, landHeat: 1, badges: { groundWarm: true, aloftWarm: true }
+      caption: 'Die aufgestiegene Luft sammelt sich oben und drückt zur Seite weg. Dort steigt dadurch der Druck: Ein Höhenhoch entsteht.',
+      dtEff: 0.7, landHeat: 1, badges: { groundWarm: true, aloftWarm: true }, highlight: { x: 0.55, y: 0.85, rFrac: 0.16 }
     },
     {
-      caption: 'Über dem Meer sinkt diese Luft wieder ab. Das drückt sie zusammen: Am Boden entsteht dort ein Hoch, in der Höhe bleibt ein Tief zurück.',
-      dtEff: 0.9, landHeat: 1, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }
+      caption: 'Ein Tief zieht Luft an, so wie ein Sog. Kühlere Luft vom Meer strömt nach, um die Lücke am Boden zu füllen. Genau das ist Wind: der Seewind.',
+      dtEff: 0.85, landHeat: 1, badges: { groundWarm: true, aloftWarm: true }, highlight: { x: -0.15, y: 0.05, rFrac: 0.34 }
     },
     {
-      caption: 'Der Druckunterschied am Boden treibt jetzt kühlere Luft vom Meer zum Land — das ist der Seewind. Nachts kühlt das Land schneller aus als das Meer, und der ganze Kreislauf dreht sich um.',
-      dtEff: 1.0, landHeat: 1, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }
+      caption: 'Aber wohin strömt die Luft, die oben zum Meer abgewandert ist? Sie sinkt dort wieder ab. Unten sammelt sie sich — Bodenhoch. Oben, wo sie jetzt fehlt, bleibt ein Höhentief zurück.',
+      dtEff: 1.0, landHeat: 1, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: { x: -0.55, y: 0.45, rFrac: 0.24 }
+    },
+    {
+      caption: 'Damit schließt sich der Kreislauf: Luft steigt über dem Land auf, strömt oben zum Meer, sinkt dort ab und fließt am Boden zurück zum Land. Nachts kühlt das Land schneller aus als das Meer — dann dreht sich alles um, und es weht Landwind.',
+      dtEff: 1.0, landHeat: 1, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: null
+    },
+    {
+      caption: 'Wichtig: Das ist ein vereinfachtes Modell, das die Grundidee zeigt. In Wirklichkeit spielen auch Luftfeuchtigkeit, große Windsysteme, Reibung und weitere Effekte mit hinein. Das Grundprinzip bleibt aber immer dasselbe: Unterschiedliche Erwärmung erzeugt Druckunterschiede, und Wind gleicht sie aus.',
+      dtEff: 1.0, landHeat: 1, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: null, note: true
     }
   ];
 
   // ============ MODE ============
-  var mode = 'sim'; // 'sim' | 'tutorial'
+  var mode = 'tutorial'; // 'sim' | 'tutorial'
   var tutorialIndex = 0;
 
   // ============ PARTICLES ============
-  var N_PART = 220;
+  var N_PART = 165;
   var particles = [];
   function spawnParticle(p) {
     p = p || {};
@@ -494,7 +505,7 @@
   initParticles();
 
   var K = 0.09;
-  var JITTER = 0.24;
+  var JITTER = 0.15;
 
   // Divergence-free streamfunction psi = dtEff*K*sin(theta)*sin(pi*y), theta=pi*(x+1)/2,
   // so u=d(psi)/dy, w=-d(psi)/dx: mass-conserving by construction, trajectories are closed
@@ -550,8 +561,8 @@
     t = Math.min(1, Math.max(0, t));
     return 'rgb(' + Math.round(lerp(c1.r, c2.r, t)) + ',' + Math.round(lerp(c1.g, c2.g, t)) + ',' + Math.round(lerp(c1.b, c2.b, t)) + ')';
   }
-  var COL_NIGHT_SKY = hexToRgb('#1c2456');
-  var COL_GLOW_SKY = hexToRgb('#f6cf9e');
+  var COL_NIGHT_SKY = hexToRgb('#151b38');
+  var COL_GLOW_SKY = hexToRgb('#e8802e');
   var COL_DAY_SKY = hexToRgb('#eaf6fb');
   var COL_SEA_DAY = hexToRgb('#cfe6f6');
   var COL_SEA_NIGHT = hexToRgb('#123a52');
@@ -559,58 +570,14 @@
   var COL_LAND_NEUTRAL = hexToRgb('#f2e2c0');
   var COL_LAND_HOT = hexToRgb('#e79a4a');
 
-  // Straight RGB lerping from dark navy to pale peach passes through a muddy brown, since the
-  // two hues sit almost opposite each other on the wheel. Going through hue/saturation/
-  // lightness instead keeps the sunrise/sunset transition looking like sky, not mud.
-  function rgbToHsl(c) {
-    var r = c.r / 255, g = c.g / 255, b = c.b / 255;
-    var max = Math.max(r, g, b), min = Math.min(r, g, b);
-    var h = 0, s = 0, l = (max + min) / 2;
-    if (max !== min) {
-      var d = max - min;
-      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-      if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
-      else if (max === g) h = (b - r) / d + 2;
-      else h = (r - g) / d + 4;
-      h /= 6;
-    }
-    return { h: h, s: s, l: l };
-  }
-  function hue2rgb(p, q, t) {
-    if (t < 0) t += 1;
-    if (t > 1) t -= 1;
-    if (t < 1 / 6) return p + (q - p) * 6 * t;
-    if (t < 1 / 2) return q;
-    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
-    return p;
-  }
-  function lerpHue(h1, h2, t) {
-    var d = h2 - h1;
-    if (d > 0.5) d -= 1;
-    if (d < -0.5) d += 1;
-    return ((h1 + d * t) % 1 + 1) % 1;
-  }
-  function lerpColorHSL(c1, c2, t) {
-    t = Math.min(1, Math.max(0, t));
-    var a = rgbToHsl(c1), b = rgbToHsl(c2);
-    var h = lerpHue(a.h, b.h, t), s = lerp(a.s, b.s, t), l = lerp(a.l, b.l, t);
-    var r, g, bl;
-    if (s === 0) { r = g = bl = l; }
-    else {
-      var q = l < 0.5 ? l * (1 + s) : l + s - l * s;
-      var p = 2 * l - q;
-      r = hue2rgb(p, q, h + 1 / 3); g = hue2rgb(p, q, h); bl = hue2rgb(p, q, h - 1 / 3);
-    }
-    return 'rgb(' + Math.round(r * 255) + ',' + Math.round(g * 255) + ',' + Math.round(bl * 255) + ')';
-  }
-
-  // Sky colour cycles through four stops across the day: deep night, a warm dawn/dusk glow,
-  // and the pale midday sky — not just a two-colour day/night blend.
+  // Sky colour cycles through three stops across the day: deep night, a sunset-orange glow
+  // at dawn/dusk, and the pale midday sky — a plain channel blend, kept deliberately smooth
+  // and restrained (no jump through pink) rather than a vivid multi-hue sweep.
   function skyColorAt(ph) {
-    if (ph < DAWN) return lerpColorHSL(COL_NIGHT_SKY, COL_GLOW_SKY, ph / DAWN);
+    if (ph < DAWN) return lerpColor(COL_NIGHT_SKY, COL_GLOW_SKY, ph / DAWN);
     if (ph < 0.5) return lerpColor(COL_GLOW_SKY, COL_DAY_SKY, (ph - DAWN) / (0.5 - DAWN));
     if (ph < DUSK) return lerpColor(COL_DAY_SKY, COL_GLOW_SKY, (ph - 0.5) / (DUSK - 0.5));
-    return lerpColorHSL(COL_GLOW_SKY, COL_NIGHT_SKY, (ph - DUSK) / (1 - DUSK));
+    return lerpColor(COL_GLOW_SKY, COL_NIGHT_SKY, (ph - DUSK) / (1 - DUSK));
   }
 
   // ============ CLOCK ============
@@ -620,6 +587,93 @@
     var hh = Math.floor(totalMin / 60);
     var mm = totalMin % 60;
     return (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm;
+  }
+
+  function drawClockFace(cx, cy, r, hoursFloat) {
+    ctx.save();
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#111111';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.lineWidth = 1.3;
+    for (var i = 0; i < 12; i++) {
+      var a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+      var r1 = r * (i % 3 === 0 ? 0.68 : 0.82), r2 = r * 0.92;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+      ctx.stroke();
+    }
+
+    var hourAngle = ((hoursFloat % 12) / 12) * Math.PI * 2 - Math.PI / 2;
+    var minAngle = ((hoursFloat * 60 % 60) / 60) * Math.PI * 2 - Math.PI / 2;
+
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#111111';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(hourAngle) * r * 0.48, cy + Math.sin(hourAngle) * r * 0.48);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#df2a1e';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(minAngle) * r * 0.74, cy + Math.sin(minAngle) * r * 0.74);
+    ctx.stroke();
+
+    ctx.fillStyle = '#111111';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // ============ THERMOMETERS ============
+  function drawThermometer(cx, tempC) {
+    var bulbR = W * 0.026;
+    var tubeW = bulbR * 0.85;
+    var tubeH = H * 0.09;
+    var bulbY = groundY - bulbR * 0.4;
+    var tubeTopY = bulbY - bulbR - tubeH;
+    var tubeX = cx - tubeW / 2;
+
+    var t = Math.min(1, Math.max(0, (tempC - 8) / 24));
+    var fillColor = tempC >= 18
+      ? lerpColor(hexToRgb('#f6cf9e'), hexToRgb('#df2a1e'), Math.min(1, (tempC - 18) / 12))
+      : lerpColor(hexToRgb('#cfe6f6'), hexToRgb('#1093c4'), Math.min(1, (18 - tempC) / 10));
+
+    ctx.strokeStyle = '#111111';
+    ctx.lineWidth = 1.7;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.rect(tubeX, tubeTopY, tubeW, bulbY - tubeTopY);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, bulbY, bulbR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    var fillH = Math.max(0, (bulbY - tubeTopY) * t - 2);
+    ctx.fillStyle = fillColor;
+    ctx.beginPath();
+    ctx.rect(tubeX + 2.3, bulbY - fillH, tubeW - 4.6, fillH);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, bulbY, bulbR - 2.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = '800 10.5px Archivo, sans-serif';
+    ctx.fillStyle = '#111111';
+    ctx.textAlign = 'center';
+    ctx.fillText(Math.round(tempC) + '°', cx, tubeTopY - 6);
+    ctx.textAlign = 'left';
   }
 
   // ============ RENDER ============
@@ -681,54 +735,76 @@
 
     drawWindvane();
 
-    if (mode === 'sim') {
-      // Sun: rises and sets on a fixed vertical line above the coastline, only above the
-      // horizon between the dawn and dusk calm-crossings. No moon at night — that would risk
-      // looking like the moon is what flips the wind, which it isn't. The clock (below) is
-      // the honest night indicator instead.
-      var dayFrac = (phase - DAWN) / (DUSK - DAWN);
-      if (dayFrac >= 0 && dayFrac <= 1) {
-        var sunX = W * 0.5;
-        var sunLowY = atmoTop + (groundY - atmoTop) * 0.55;
-        var sunHighY = atmoTop + (groundY - atmoTop) * 0.08;
-        var sunY = lerp(sunLowY, sunHighY, Math.sin(Math.PI * dayFrac));
+    // Sun: rises and sets on a fixed vertical line above the coastline, only above the
+    // horizon between the dawn and dusk calm-crossings in sim mode; fixed at a "still
+    // morning" position throughout the tutorial. No moon at night — that would risk looking
+    // like the moon is what flips the wind, which it isn't. The clock is the honest
+    // night indicator instead, and it's sim-only (the tutorial doesn't track a real time).
+    var dayFrac = mode === 'sim' ? (phase - DAWN) / (DUSK - DAWN) : TUTORIAL_SUN_DAYFRAC;
+    if (dayFrac >= 0 && dayFrac <= 1) {
+      var sunX = W * 0.5;
+      var sunLowY = atmoTop + (groundY - atmoTop) * 0.55;
+      var sunHighY = atmoTop + (groundY - atmoTop) * 0.08;
+      var sunY = lerp(sunLowY, sunHighY, Math.sin(Math.PI * dayFrac));
 
-        var glowR = sunR * (1.6 + 0.5 * landHeatT);
-        var grad = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, glowR);
-        grad.addColorStop(0, 'rgba(255,228,0,' + (0.35 * (0.4 + landHeatT)) + ')');
-        grad.addColorStop(1, 'rgba(255,228,0,0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(sunX, sunY, glowR, 0, Math.PI * 2);
-        ctx.fill();
+      var glowR = sunR * (1.6 + 0.5 * landHeatT);
+      var grad = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, glowR);
+      grad.addColorStop(0, 'rgba(255,228,0,' + (0.35 * (0.4 + landHeatT)) + ')');
+      grad.addColorStop(1, 'rgba(255,228,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, glowR, 0, Math.PI * 2);
+      ctx.fill();
 
-        var nRays = 8;
-        ctx.strokeStyle = '#ef8f2c';
-        ctx.lineWidth = 2.5;
-        ctx.lineCap = 'round';
-        for (var ri = 0; ri < nRays; ri++) {
-          var a = (ri / nRays) * Math.PI * 2;
-          var r1 = sunR + 4, r2 = sunR + 9 + 3 * landHeatT;
-          ctx.beginPath();
-          ctx.moveTo(sunX + Math.cos(a) * r1, sunY + Math.sin(a) * r1);
-          ctx.lineTo(sunX + Math.cos(a) * r2, sunY + Math.sin(a) * r2);
-          ctx.stroke();
-        }
-        ctx.fillStyle = lerpColor(hexToRgb('#ffe400'), hexToRgb('#ef8f2c'), 0.3);
-        ctx.strokeStyle = '#111111';
-        ctx.lineWidth = 2;
+      var nRays = 8;
+      ctx.strokeStyle = '#ef8f2c';
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
+      for (var ri = 0; ri < nRays; ri++) {
+        var a = (ri / nRays) * Math.PI * 2;
+        var r1 = sunR + 4, r2 = sunR + 9 + 3 * landHeatT;
         ctx.beginPath();
-        ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(sunX + Math.cos(a) * r1, sunY + Math.sin(a) * r1);
+        ctx.lineTo(sunX + Math.cos(a) * r2, sunY + Math.sin(a) * r2);
         ctx.stroke();
       }
+      ctx.fillStyle = lerpColor(hexToRgb('#ffe400'), hexToRgb('#ef8f2c'), 0.3);
+      ctx.strokeStyle = '#111111';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
 
-      // clock, top-right — the neutral "what time is it" readout that replaces a moon
+    if (mode === 'sim') {
+      // analog clock face + digital readout, top-right — the neutral "what time is it"
+      // indicator that replaces a moon
+      var clockR = H * 0.042;
+      var clockCx = W * 0.90, clockCy = H * 0.085;
+      drawClockFace(clockCx, clockCy, clockR, phase * 24);
       ctx.font = '800 11px Archivo, sans-serif';
       ctx.fillStyle = 'rgba(17,17,17,0.7)';
-      ctx.textAlign = 'right';
-      ctx.fillText(fmtClock(phase * 24), W * 0.94, atmoTop * 0.62);
+      ctx.textAlign = 'center';
+      ctx.fillText(fmtClock(phase * 24), clockCx, clockCy + clockR + 15);
       ctx.textAlign = 'left';
+    }
+
+    // Tutorial "look here" highlight — a soft glow drawn under the particles, behind
+    // nothing else, so it reads as emphasis rather than a new object in the scene.
+    if (mode === 'tutorial') {
+      var hl = TUTORIAL_STEPS[tutorialIndex].highlight;
+      if (hl) {
+        var hp = domainToPx(hl.x, hl.y);
+        var hr = W * hl.rFrac;
+        var hgrad = ctx.createRadialGradient(hp.x, hp.y, 2, hp.x, hp.y, hr);
+        hgrad.addColorStop(0, 'rgba(255,228,0,0.38)');
+        hgrad.addColorStop(1, 'rgba(255,228,0,0)');
+        ctx.fillStyle = hgrad;
+        ctx.beginPath();
+        ctx.arc(hp.x, hp.y, hr, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // particles: kept plain white (with a thin ink edge) so they stay visible against
@@ -752,6 +828,13 @@
       ctx.fill();
       ctx.stroke();
     }
+
+    // Two thermometers, close together right at the coastline — a direct, numeric read of
+    // what the land/sea colours are already showing.
+    var landTempC = landHeatT > 0 ? 18 + landHeatT * 9 : 18 - landColdT * 5;
+    var seaTempC = 18 + dtEff * 1.2;
+    drawThermometer(W * 0.58, landTempC);
+    drawThermometer(W * 0.42, seaTempC);
 
     // Four pressure badges: on the warm/rising side, low pressure sits at the ground and
     // high pressure aloft; on the cool/sinking side it's the reverse. That vertical flip is
@@ -865,9 +948,10 @@
   }
 
   // Classic weathervane silhouette: a pole with a ball finial, a fixed decorative cross-arm,
-  // and a pivoting red/white pointer. The pointer only ever points due left or due right (it
-  // is a 2D side-on scene, there is no "diagonal" that means anything) and its length grows
-  // with wind strength, so "how big is the arrow" reads as "how strong is the wind." Sits
+  // and a pivoting red/white pointer, drawn extra bold since it's one of the main things to
+  // read at a glance. The pointer only ever points due left or due right (it is a 2D
+  // side-on scene, there is no "diagonal" that means anything) and its length grows with
+  // wind strength, so "how big is the arrow" reads as "how strong is the wind." Sits
   // exactly on the coastline, right where Meer meets Land.
   function drawWindvane() {
     var poleX = W * 0.5;
@@ -901,7 +985,7 @@
 
     var strength = Math.min(1, Math.abs(dtEff) / 0.45);
     var dir = dtEff >= 0 ? 1 : -1;
-    var shaftLen = W * (0.045 + 0.13 * strength);
+    var shaftLen = W * (0.05 + 0.14 * strength);
     var half = shaftLen * 0.5;
 
     ctx.save();
@@ -909,29 +993,29 @@
     ctx.scale(dir, 1);
 
     ctx.strokeStyle = '#111111';
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = 2.6;
     ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(-half, 0); ctx.lineTo(-half - 6, -5); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-half, 0); ctx.lineTo(-half - 6, 5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-half, 0); ctx.lineTo(-half - 8, -7); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-half, 0); ctx.lineTo(-half - 8, 7); ctx.stroke();
 
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#111111';
-    ctx.lineWidth = 1;
-    ctx.fillRect(-half, -1.8, half, 3.6);
-    ctx.strokeRect(-half, -1.8, half, 3.6);
+    ctx.lineWidth = 1.3;
+    ctx.fillRect(-half, -3, half, 6);
+    ctx.strokeRect(-half, -3, half, 6);
     ctx.fillStyle = '#df2a1e';
-    ctx.fillRect(0, -1.8, half, 3.6);
-    ctx.strokeRect(0, -1.8, half, 3.6);
+    ctx.fillRect(0, -3, half, 6);
+    ctx.strokeRect(0, -3, half, 6);
 
     ctx.fillStyle = '#df2a1e';
     ctx.beginPath();
-    ctx.moveTo(half, -5.5);
-    ctx.lineTo(half + 9, 0);
-    ctx.lineTo(half, 5.5);
+    ctx.moveTo(half, -8);
+    ctx.lineTo(half + 13, 0);
+    ctx.lineTo(half, 8);
     ctx.closePath();
     ctx.fill();
     ctx.strokeStyle = '#111111';
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.3;
     ctx.stroke();
 
     ctx.restore();
@@ -1039,6 +1123,7 @@
     var step = TUTORIAL_STEPS[tutorialIndex];
     var isLast = tutorialIndex === TUTORIAL_STEPS.length - 1;
     tutorialCaption.textContent = step.caption;
+    tutorialCaption.classList.toggle('note', !!step.note);
     tutorialProgress.textContent = 'Schritt ' + (tutorialIndex + 1) + ' von ' + TUTORIAL_STEPS.length;
     tutorialBackBtn.disabled = tutorialIndex === 0;
     tutorialNextBtn.textContent = isLast ? 'Zur Simulation' : 'Weiter';
@@ -1110,6 +1195,7 @@
   setupViewToggle();
   layout();
   updatePrimaryButton();
+  updateTutorialUI();
   lastT = performance.now();
   requestAnimationFrame(frame);
 })();
