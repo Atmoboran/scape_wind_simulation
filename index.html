@@ -143,8 +143,8 @@
   .seg-row{ display:flex; gap:8px; margin-bottom:18px; }
   .seg-btn{
     flex:1; border:2px solid var(--ink); background:var(--paper); color:var(--ink);
-    font-family:inherit; font-weight:800; font-size:12px; text-transform:uppercase;
-    letter-spacing:.03em; padding:11px 6px; cursor:pointer; text-align:center;
+    font-family:inherit; font-weight:800; font-size:11px; text-transform:uppercase;
+    letter-spacing:.02em; padding:10px 4px; cursor:pointer; text-align:center; line-height:1.25;
   }
   .seg-btn.active{ background:var(--ink); color:var(--paper); }
 
@@ -278,13 +278,14 @@
 
   <main>
     <div class="intro-blurb">
-      <p class="blurb"><b>So funktioniert's:</b> Du startest Schritt f&uuml;r Schritt mit kurzen Erkl&auml;rungen. Wechsle oben jederzeit zur freien Simulation mit Tag-Nacht-Zyklus. Land und Meer erw&auml;rmen sich unterschiedlich schnell, und aus diesem Unterschied entsteht ganz von selbst Wind.</p>
+      <p class="blurb"><b>So funktioniert's:</b> Du startest Schritt f&uuml;r Schritt mit kurzen Erkl&auml;rungen. Wechsle oben jederzeit zur freien Simulation mit Tag-Nacht-Zyklus oder zur Vertiefung mit mehr Details und Fachbegriffen. Land und Meer erw&auml;rmen sich unterschiedlich schnell, und aus diesem Unterschied entsteht ganz von selbst Wind.</p>
     </div>
 
     <div class="section-label">Modus</div>
     <div class="seg-row" id="mode-row">
-      <button class="seg-btn" id="mode-sim-btn" type="button">Simulation</button>
       <button class="seg-btn active" id="mode-tutorial-btn" type="button">Schritt f&uuml;r Schritt</button>
+      <button class="seg-btn" id="mode-sim-btn" type="button">Simulation</button>
+      <button class="seg-btn" id="mode-expert-btn" type="button">Vertiefung</button>
     </div>
 
     <div class="stage-card">
@@ -324,8 +325,8 @@
     </div>
 
     <div id="tutorial-panel">
-      <div class="tutorial-progress" id="tutorial-progress">Schritt 1 von 9</div>
-      <div class="tutorial-caption" id="tutorial-caption">Es ist fr&uuml;h am Morgen. Die Sonne scheint bereits &mdash; aber Land und Meer sind noch gleich warm. Ohne Temperaturunterschied gibt es keinen Wind: Die Luft bewegt sich nur ungerichtet.</div>
+      <div class="tutorial-progress" id="tutorial-progress">Schritt 1 von 14</div>
+      <div class="tutorial-caption" id="tutorial-caption">Tags&uuml;ber scheint die Sonne auf Land und Meer &mdash; ungef&auml;hr gleich stark auf beide. Noch ist alles gleich warm, und ohne Unterschied gibt es auch noch keinen Wind.</div>
       <div class="btn-row">
         <button id="tutorial-back" class="btn-secondary" type="button" disabled>Zur&uuml;ck</button>
         <button id="tutorial-next" class="btn-primary" type="button">Weiter</button>
@@ -370,6 +371,7 @@
 
   var modeSimBtn = document.getElementById('mode-sim-btn');
   var modeTutorialBtn = document.getElementById('mode-tutorial-btn');
+  var modeExpertBtn = document.getElementById('mode-expert-btn');
   var simPanel = document.getElementById('sim-panel');
   var tutorialPanel = document.getElementById('tutorial-panel');
   var tutorialProgress = document.getElementById('tutorial-progress');
@@ -439,53 +441,141 @@
   }
   updatePhaseAndS();
 
-  // ============ TUTORIAL STEPS ============
-  // Every step drives the exact same physics field as the free simulation (dtEff), just at
-  // a chosen strength — nothing here is a simplified stand-in field. What changes step to
-  // step is only which parts we've already introduced (badges, a soft "look here" highlight)
-  // and how far the real, mass-conserving circulation has ramped up.
-  var TUTORIAL_SUN_DAYFRAC = 0.18; // fixed "still morning" sun position throughout
-  var TUTORIAL_STEPS = [
+  // ============ TUTORIAL HELPERS ============
+  // Both tutorial tracks drive the exact same physics field as the free simulation (dtEff,
+  // particles, pressure badges) — nothing here is a simplified stand-in. What changes step to
+  // step is only which parts we've already introduced, and — via skyPhase — where in the
+  // day/night cycle the story currently sits. skyPhase feeds the same sky-colour, sun-position
+  // and "how dark is it" math the free simulation uses, so day turning to dusk to night inside
+  // a tutorial looks exactly like it does in the free simulation.
+  function sFromPhase(ph) { return 0.5 - 0.5 * Math.cos(2 * Math.PI * ph); }
+  function nightFromS(s) { return Math.min(1, Math.max(0, (S0 - s) / S0)); }
+
+  // ============ TUTORIAL STEPS: SCHRITT FÜR SCHRITT (SIMPLE) ============
+  var TUTORIAL_STEPS_SIMPLE = [
     {
-      caption: 'Es ist früh am Morgen. Die Sonne scheint bereits — aber Land und Meer sind noch gleich warm. Ohne Temperaturunterschied gibt es keinen Wind: Die Luft bewegt sich nur ungerichtet.',
-      dtEff: 0, landHeat: 0, badges: {}, highlight: null
+      caption: 'Tagsüber scheint die Sonne auf Land und Meer — ungefähr gleich stark auf beide. Noch ist alles gleich warm, und ohne Unterschied gibt es auch noch keinen Wind.',
+      dtEff: 0, landHeat: 0, landCold: 0, skyPhase: DAWN, badges: {}, highlight: null
     },
     {
-      caption: 'Land speichert Wärme kaum. Das Meer dagegen sehr viel. In der Sonne wird das Land deshalb viel schneller warm als das Meer.',
-      dtEff: 0, landHeat: 1, badges: {}, highlight: null
+      caption: 'Land heizt sich viel schneller auf als Wasser. Wasser braucht viel mehr Energie, um wärmer zu werden — es ist wie ein dicker Topf, der lange braucht, bis er heiß wird. Land ist wie eine dünne Pfanne, die schnell heiß wird.',
+      dtEff: 0, landHeat: 1, landCold: 0, skyPhase: 0.30, badges: {}, highlight: null
     },
     {
-      caption: 'Warme Luft ist leichter als kalte Luft und steigt auf. Über dem warmen Land beginnt sie deshalb, nach oben zu strömen. Schau, wie sich die Luft dort oben sammelt.',
-      dtEff: 0.5, landHeat: 1, badges: {}, highlight: { x: 0.55, y: 0.5, rFrac: 0.24 }
+      caption: 'Der heiße Boden gibt seine Wärme an die Luft direkt darüber ab. Diese Luft wird also auch warm. Über dem Meer bleibt die Luft kühl.',
+      dtEff: 0, landHeat: 1, landCold: 0, skyPhase: 0.34, badges: {}, highlight: { x: 0.55, y: 0.12, rFrac: 0.2 }
     },
     {
-      caption: 'Weil hier ständig Luft nach oben abwandert, wird es am Boden über dem Land eng — der Druck sinkt. Das nennt man ein Bodentief.',
-      dtEff: 0.6, landHeat: 1, badges: { groundWarm: true }, highlight: { x: 0.55, y: 0.1, rFrac: 0.14 }
+      caption: 'Warme Luft ist leichter als kalte Luft — so wie ein aufgeblasener Luftballon in kaltem Wasser nach oben will.',
+      dtEff: 0.15, landHeat: 1, landCold: 0, skyPhase: 0.37, badges: {}, highlight: { x: 0.55, y: 0.12, rFrac: 0.2 }
     },
     {
-      caption: 'Die aufgestiegene Luft sammelt sich oben und drückt zur Seite weg. Dort steigt dadurch der Druck: Ein Höhenhoch entsteht.',
-      dtEff: 0.7, landHeat: 1, badges: { groundWarm: true, aloftWarm: true }, highlight: { x: 0.55, y: 0.85, rFrac: 0.16 }
+      caption: 'Weil sie leicht ist, steigt die warme Luft über Land nach oben, so wie eine Blase im Wasser aufsteigt. Schau, wie sich die Luft dort oben sammelt.',
+      dtEff: 0.45, landHeat: 1, landCold: 0, skyPhase: 0.40, badges: {}, highlight: { x: 0.55, y: 0.5, rFrac: 0.24 }
     },
     {
-      caption: 'Ein Tief zieht Luft an, so wie ein Sog. Kühlere Luft vom Meer strömt nach, um die Lücke am Boden zu füllen. Genau das ist Wind: der Seewind.',
-      dtEff: 0.85, landHeat: 1, badges: { groundWarm: true, aloftWarm: true }, highlight: { x: -0.15, y: 0.05, rFrac: 0.34 }
+      caption: 'Weil ständig Luft nach oben wegzieht, ist direkt am Boden über Land weniger Luft übrig. Weniger Luft bedeutet: weniger Druck. Das nennt man ein Bodentief.',
+      dtEff: 0.55, landHeat: 1, landCold: 0, skyPhase: 0.43, badges: { groundWarm: true }, highlight: { x: 0.55, y: 0.1, rFrac: 0.14 }
     },
     {
-      caption: 'Aber wohin strömt die Luft, die oben zum Meer abgewandert ist? Sie sinkt dort wieder ab. Unten sammelt sie sich — Bodenhoch. Oben, wo sie jetzt fehlt, bleibt ein Höhentief zurück.',
-      dtEff: 1.0, landHeat: 1, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: { x: -0.55, y: 0.45, rFrac: 0.24 }
+      caption: 'Die kühle Luft über dem Meer steigt nicht auf. Dort bleibt mehr Luft am Boden — also mehr Druck.',
+      dtEff: 0.6, landHeat: 1, landCold: 0, skyPhase: 0.46, badges: { groundWarm: true, groundCool: true }, highlight: { x: -0.55, y: 0.1, rFrac: 0.24 }
     },
     {
-      caption: 'Damit schließt sich der Kreislauf: Luft steigt über dem Land auf, strömt oben zum Meer, sinkt dort ab und fließt am Boden zurück zum Land. Nachts kühlt das Land schneller aus als das Meer — dann dreht sich alles um, und es weht Landwind.',
-      dtEff: 1.0, landHeat: 1, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: null
+      caption: 'Luft fließt immer dorthin, wo weniger Druck ist — so wie Wasser bergab fließt. Am Boden strömt die Luft deshalb vom Meer zum Land. Das ist der Wind, den man am Strand spürt: der Seewind.',
+      dtEff: 0.8, landHeat: 1, landCold: 0, skyPhase: 0.49, badges: { groundWarm: true, groundCool: true }, highlight: { x: -0.15, y: 0.05, rFrac: 0.34 }
     },
     {
-      caption: 'Wichtig: Das ist ein vereinfachtes Modell, das die Grundidee zeigt. In Wirklichkeit spielen auch Luftfeuchtigkeit, große Windsysteme, Reibung und weitere Effekte mit hinein. Das Grundprinzip bleibt aber immer dasselbe: Unterschiedliche Erwärmung erzeugt Druckunterschiede, und Wind gleicht sie aus.',
-      dtEff: 1.0, landHeat: 1, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: null, note: true
+      caption: 'Die Luft, die über Land aufgestiegen ist, muss ja irgendwohin. Hoch oben strömt sie zurück in Richtung Meer.',
+      dtEff: 0.95, landHeat: 1, landCold: 0, skyPhase: 0.52, badges: { groundWarm: true, aloftWarm: true, groundCool: true }, highlight: { x: 0, y: 0.85, rFrac: 0.3 }
+    },
+    {
+      caption: 'Über dem Meer angekommen, kühlt sich die Luft ab und sinkt langsam wieder herunter. Der Kreis schließt sich: auf über Land, hinüber zum Meer, ab über dem Meer, zurück am Boden zum Land.',
+      dtEff: 1.0, landHeat: 1, landCold: 0, skyPhase: 0.55, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: { x: -0.55, y: 0.45, rFrac: 0.24 }
+    },
+    {
+      caption: 'Nachts dreht sich alles um: Das Land verliert seine Wärme schnell, das Wasser hält seine Wärme viel länger.',
+      dtEff: 0.2, landHeat: 0, landCold: 0.5, skyPhase: 0.85, badges: {}, highlight: null
+    },
+    {
+      caption: 'Jetzt ist das Meer der wärmere Ort. Über dem Meer steigt jetzt die warme Luft auf, über dem Land sinkt die kühle Luft ab.',
+      dtEff: -0.5, landHeat: 0, landCold: 0.8, skyPhase: 0.9, badges: { groundWarm: true }, highlight: null
+    },
+    {
+      caption: 'Der Wind dreht sich um: Am Boden fließt er jetzt vom Land zum Meer — der Landwind. Er ist meist schwächer, weil der Temperaturunterschied nachts kleiner ist.',
+      dtEff: -0.65, landHeat: 0, landCold: 0.9, skyPhase: 0.95, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: null
+    },
+    {
+      caption: 'Wichtig: Die Druckunterschiede dabei sind winzig — meist nur 1 bis 3 hPa. Das ist kein „richtiges“ Sturmtief, sondern nur eine kleine Delle im großen, sonst ruhigen Luftmeer. Trotzdem reicht das, um einen spürbaren Wind zu erzeugen, weil Land und Meer so nah beieinander liegen.',
+      dtEff: -0.65, landHeat: 0, landCold: 0.9, skyPhase: 0.95, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: null, note: true
     }
   ];
 
+  // ============ TUTORIAL STEPS: VERTIEFUNG (EXPERT) ============
+  var TUTORIAL_STEPS_EXPERT = [
+    {
+      caption: 'Am frühen Morgen liefert die Sonne auf Land und Meer nahezu die gleiche Strahlungsenergie pro Quadratmeter. Der Unterschied entsteht nicht bei der Einstrahlung, sondern danach — bei der Frage, was mit dieser Energie passiert.',
+      dtEff: 0, landHeat: 0, landCold: 0, skyPhase: DAWN, badges: {}, highlight: null
+    },
+    {
+      caption: 'Wasser hat eine etwa vier- bis fünfmal höhere spezifische Wärmekapazität als trockener Boden. Zusätzlich verteilt sich die Energie im Meer durch Durchmischung und Verdunstung auf viele Meter Tiefe, während sie an Land nur die obersten Zentimeter erwärmt. Deshalb steigt die Landoberfläche um ein Vielfaches schneller in der Temperatur.',
+      dtEff: 0, landHeat: 1, landCold: 0, skyPhase: 0.28, badges: {}, highlight: null
+    },
+    {
+      caption: 'Die unterste Luftschicht, die Grenzschicht, nimmt die Wärme des Bodens durch Kontakt und Turbulenz auf. Über Land wird sie dadurch schnell einige Grad wärmer als die freie Atmosphäre darüber; über dem Meer bleibt sie fast unverändert.',
+      dtEff: 0.1, landHeat: 1, landCold: 0, skyPhase: 0.32, badges: {}, highlight: { x: 0.55, y: 0.12, rFrac: 0.22 }
+    },
+    {
+      caption: 'Warme Luft dehnt sich aus und wird dadurch leichter, also weniger dicht, als ihre kühlere Umgebung. Dieser Dichteunterschied — der thermische Auftrieb — ist die eigentliche Antriebskraft der gesamten Zirkulation.',
+      dtEff: 0.25, landHeat: 1, landCold: 0, skyPhase: 0.35, badges: {}, highlight: { x: 0.55, y: 0.12, rFrac: 0.22 }
+    },
+    {
+      caption: 'Weil sie leichter ist, beginnt die erwärmte Luft als Thermik über dem Land aufzusteigen. Dabei dehnt sie sich in der dünneren Höhenluft aus und kühlt sich adiabatisch ab — allein durch den sinkenden Druck, nicht weil ihr aktiv Wärme entzogen wird.',
+      dtEff: 0.45, landHeat: 1, landCold: 0, skyPhase: 0.38, badges: {}, highlight: { x: 0.55, y: 0.5, rFrac: 0.24 }
+    },
+    {
+      caption: 'Weil ständig Luftmasse nach oben abtransportiert wird, verringert sich die Masse der Luftsäule über dem Land in Bodennähe. Nach dem Prinzip der Massenerhaltung bedeutet weniger Masse in der Säule: niedrigerer Luftdruck am Boden — ein thermisches Bodentief.',
+      dtEff: 0.55, landHeat: 1, landCold: 0, skyPhase: 0.41, badges: { groundWarm: true }, highlight: { x: 0.55, y: 0.1, rFrac: 0.14 }
+    },
+    {
+      caption: 'Über dem Meer fehlt dieser Auftrieb, die Luftsäule bleibt weitgehend unverändert. Im Vergleich zum Land ist der Bodendruck dort deshalb relativ höher — nicht weil dort Luft hinzukommt, sondern weil sie über Land wegfällt.',
+      dtEff: 0.62, landHeat: 1, landCold: 0, skyPhase: 0.44, badges: { groundWarm: true, groundCool: true }, highlight: { x: -0.55, y: 0.1, rFrac: 0.24 }
+    },
+    {
+      caption: 'Jeder Druckunterschied erzeugt eine Kraft, die Druckgradientkraft, die Luft vom hohen zum niedrigen Druck beschleunigt. Am Boden fließt die Luft deshalb vom Meer zum Land: der Seewind. Typische Druckunterschiede dabei sind winzig, oft nur 1 bis 3 Hektopascal.',
+      dtEff: 0.8, landHeat: 1, landCold: 0, skyPhase: 0.47, badges: { groundWarm: true, groundCool: true }, highlight: { x: -0.15, y: 0.05, rFrac: 0.34 }
+    },
+    {
+      caption: 'Die aufgestiegene Luft kann sich nicht endlos stauen. In der Höhe strömt sie zum Meer zurück und erzeugt dort das Gegenstück: ein Höhenhoch über dem Land, ein Höhentief über dem Meer. So schließt sich der Kreislauf auch in der Vertikalen.',
+      dtEff: 0.92, landHeat: 1, landCold: 0, skyPhase: 0.5, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: { x: 0, y: 0.85, rFrac: 0.3 }
+    },
+    {
+      caption: 'Über dem Meer sinkt die zurückgeströmte Luft langsam wieder ab — man nennt das Subsidenz — und erwärmt sich dabei leicht durch die Kompression. Am Boden angekommen, strömt sie erneut als Seewind los: eine geschlossene Zelle, keine einmalige Bewegung.',
+      dtEff: 1.0, landHeat: 1, landCold: 0, skyPhase: 0.53, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: { x: -0.55, y: 0.45, rFrac: 0.24 }
+    },
+    {
+      caption: 'Weil das Aufheizen von Boden und Luft Zeit braucht, ist der Seewind selten schon mittags am stärksten, sondern meist erst am frühen bis mittleren Nachmittag: Die Temperaturdifferenz erreicht ihr Maximum später als die Sonneneinstrahlung.',
+      dtEff: 1.0, landHeat: 1, landCold: 0, skyPhase: 0.58, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: null
+    },
+    {
+      caption: 'Nachts strahlt das Land seine Wärme schnell an den klaren Himmel ab und kühlt stark aus, während das Meer seine gespeicherte Wärme nur langsam wieder abgibt. Jetzt ist die Luft über dem Meer relativ wärmer, steigt dort auf, und am Boden weht der Landwind vom Land zum Meer — meist schwächer, weil der nächtliche Temperaturunterschied kleiner ausfällt.',
+      dtEff: -0.55, landHeat: 0, landCold: 0.85, skyPhase: 0.92, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: null
+    },
+    {
+      caption: 'Grenzen des Modells: In Wirklichkeit wirken weitere Effekte mit — Reibung an der Oberfläche bremst und dreht den Wind, die Corioliskraft lenkt ihn über größere Distanzen leicht seitlich ab, Feuchtigkeit und Wolken verändern die Erwärmung, und eine Inversionsschicht kann die Aufstiegshöhe begrenzen. Das Grundprinzip bleibt aber immer dasselbe: Ungleiche Erwärmung erzeugt einen Druckunterschied, und die Druckgradientkraft versucht, ihn wieder auszugleichen.',
+      dtEff: -0.55, landHeat: 0, landCold: 0.85, skyPhase: 0.95, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: null, note: true
+    }
+  ];
+
+  function currentTutorialSteps() {
+    return mode === 'expert' ? TUTORIAL_STEPS_EXPERT : TUTORIAL_STEPS_SIMPLE;
+  }
+  function isTutorialMode() {
+    return mode === 'tutorial' || mode === 'expert';
+  }
+
   // ============ MODE ============
-  var mode = 'tutorial'; // 'sim' | 'tutorial'
+  var mode = 'tutorial'; // 'sim' | 'tutorial' | 'expert'
   var tutorialIndex = 0;
 
   // ============ PARTICLES ============
@@ -528,7 +618,7 @@
       cycleT += dt;
       updatePhaseAndS();
     } else {
-      dtTarget = TUTORIAL_STEPS[tutorialIndex].dtEff;
+      dtTarget = currentTutorialSteps()[tutorialIndex].dtEff;
     }
     dtEff += (dtTarget - dtEff) * Math.min(1, dt / TAU);
 
@@ -678,11 +768,13 @@
 
   // ============ RENDER ============
   function render() {
-    var skyPhase = mode === 'sim' ? phase : 0.5;
+    var tut = isTutorialMode() ? currentTutorialSteps()[tutorialIndex] : null;
+    var skyPhase = mode === 'sim' ? phase : tut.skyPhase;
     ctx.fillStyle = skyColorAt(skyPhase);
     ctx.fillRect(0, 0, W, H);
 
-    var night = mode === 'sim' ? Math.min(1, Math.max(0, (S0 - sVal) / S0)) : 0;
+    var curS = mode === 'sim' ? sVal : sFromPhase(skyPhase);
+    var night = nightFromS(curS);
     if (night > 0.15) {
       ctx.fillStyle = 'rgba(255,255,255,' + (0.5 * night) + ')';
       var stars = [[0.08,0.08],[0.18,0.2],[0.3,0.06],[0.62,0.1],[0.78,0.18],[0.88,0.07],[0.42,0.15],[0.7,0.05]];
@@ -698,8 +790,8 @@
       landHeatT = Math.max(0, (sVal - S0) / (1 - S0));
       landColdT = Math.max(0, (S0 - sVal) / S0);
     } else {
-      landHeatT = TUTORIAL_STEPS[tutorialIndex].landHeat;
-      landColdT = 0;
+      landHeatT = tut.landHeat;
+      landColdT = tut.landCold || 0;
     }
     var landColor = landHeatT > 0
       ? lerpColor(COL_LAND_NEUTRAL, COL_LAND_HOT, landHeatT)
@@ -736,11 +828,12 @@
     drawWindvane();
 
     // Sun: rises and sets on a fixed vertical line above the coastline, only above the
-    // horizon between the dawn and dusk calm-crossings in sim mode; fixed at a "still
-    // morning" position throughout the tutorial. No moon at night — that would risk looking
-    // like the moon is what flips the wind, which it isn't. The clock is the honest
-    // night indicator instead, and it's sim-only (the tutorial doesn't track a real time).
-    var dayFrac = mode === 'sim' ? (phase - DAWN) / (DUSK - DAWN) : TUTORIAL_SUN_DAYFRAC;
+    // horizon between the dawn and dusk calm-crossings — driven by skyPhase, which is either
+    // the live cycle phase (sim mode) or each step's chosen moment in the day (tutorial
+    // modes). No moon at night — that would risk looking like the moon is what flips the
+    // wind, which it isn't. The clock is the honest night indicator instead, and it now runs
+    // in every mode, ticking through the story's own timeline in the tutorial modes.
+    var dayFrac = (skyPhase - DAWN) / (DUSK - DAWN);
     if (dayFrac >= 0 && dayFrac <= 1) {
       var sunX = W * 0.5;
       var sunLowY = atmoTop + (groundY - atmoTop) * 0.55;
@@ -777,23 +870,21 @@
       ctx.stroke();
     }
 
-    if (mode === 'sim') {
-      // analog clock face + digital readout, top-right — the neutral "what time is it"
-      // indicator that replaces a moon
-      var clockR = H * 0.042;
-      var clockCx = W * 0.90, clockCy = H * 0.085;
-      drawClockFace(clockCx, clockCy, clockR, phase * 24);
-      ctx.font = '800 11px Archivo, sans-serif';
-      ctx.fillStyle = 'rgba(17,17,17,0.7)';
-      ctx.textAlign = 'center';
-      ctx.fillText(fmtClock(phase * 24), clockCx, clockCy + clockR + 15);
-      ctx.textAlign = 'left';
-    }
+    // analog clock face + digital readout, top-right — the neutral "what time is it"
+    // indicator that replaces a moon; visible in every mode, driven by skyPhase
+    var clockR = H * 0.042;
+    var clockCx = W * 0.90, clockCy = H * 0.085;
+    drawClockFace(clockCx, clockCy, clockR, skyPhase * 24);
+    ctx.font = '800 11px Archivo, sans-serif';
+    ctx.fillStyle = 'rgba(17,17,17,0.7)';
+    ctx.textAlign = 'center';
+    ctx.fillText(fmtClock(skyPhase * 24), clockCx, clockCy + clockR + 15);
+    ctx.textAlign = 'left';
 
     // Tutorial "look here" highlight — a soft glow drawn under the particles, behind
     // nothing else, so it reads as emphasis rather than a new object in the scene.
-    if (mode === 'tutorial') {
-      var hl = TUTORIAL_STEPS[tutorialIndex].highlight;
+    if (isTutorialMode()) {
+      var hl = tut.highlight;
       if (hl) {
         var hp = domainToPx(hl.x, hl.y);
         var hr = W * hl.rFrac;
@@ -847,7 +938,7 @@
         drawPressureBadges({ groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, badgeAlpha);
       }
     } else {
-      var stepBadges = TUTORIAL_STEPS[tutorialIndex].badges;
+      var stepBadges = tut.badges;
       if (stepBadges.groundWarm || stepBadges.aloftWarm || stepBadges.groundCool || stepBadges.aloftCool) {
         drawPressureBadges(stepBadges, 1);
       }
@@ -1087,10 +1178,15 @@
   });
 
   // ============ MODE SWITCHING ============
+  function setActiveModeButton() {
+    modeTutorialBtn.classList.toggle('active', mode === 'tutorial');
+    modeSimBtn.classList.toggle('active', mode === 'sim');
+    modeExpertBtn.classList.toggle('active', mode === 'expert');
+  }
+
   function enterSimMode() {
     mode = 'sim';
-    modeSimBtn.classList.add('active');
-    modeTutorialBtn.classList.remove('active');
+    setActiveModeButton();
     simPanel.style.display = '';
     tutorialPanel.style.display = 'none';
     simState = SIM_SETUP;
@@ -1102,10 +1198,9 @@
     updatePrimaryButton();
   }
 
-  function enterTutorialMode() {
-    mode = 'tutorial';
-    modeSimBtn.classList.remove('active');
-    modeTutorialBtn.classList.add('active');
+  function enterStepMode(nextMode) {
+    mode = nextMode;
+    setActiveModeButton();
     simPanel.style.display = 'none';
     tutorialPanel.style.display = '';
     tutorialIndex = 0;
@@ -1115,22 +1210,28 @@
     updateTutorialUI();
   }
 
+  function enterTutorialMode() { enterStepMode('tutorial'); }
+  function enterExpertMode() { enterStepMode('expert'); }
+
   modeSimBtn.addEventListener('click', function () { if (mode !== 'sim') enterSimMode(); });
   modeTutorialBtn.addEventListener('click', function () { if (mode !== 'tutorial') enterTutorialMode(); });
+  modeExpertBtn.addEventListener('click', function () { if (mode !== 'expert') enterExpertMode(); });
 
   // ============ TUTORIAL CONTROLS ============
   function updateTutorialUI() {
-    var step = TUTORIAL_STEPS[tutorialIndex];
-    var isLast = tutorialIndex === TUTORIAL_STEPS.length - 1;
+    var steps = currentTutorialSteps();
+    var step = steps[tutorialIndex];
+    var isLast = tutorialIndex === steps.length - 1;
     tutorialCaption.textContent = step.caption;
     tutorialCaption.classList.toggle('note', !!step.note);
-    tutorialProgress.textContent = 'Schritt ' + (tutorialIndex + 1) + ' von ' + TUTORIAL_STEPS.length;
+    tutorialProgress.textContent = 'Schritt ' + (tutorialIndex + 1) + ' von ' + steps.length;
     tutorialBackBtn.disabled = tutorialIndex === 0;
     tutorialNextBtn.textContent = isLast ? 'Zur Simulation' : 'Weiter';
   }
 
   tutorialNextBtn.addEventListener('click', function () {
-    if (tutorialIndex < TUTORIAL_STEPS.length - 1) {
+    var steps = currentTutorialSteps();
+    if (tutorialIndex < steps.length - 1) {
       tutorialIndex++;
       updateTutorialUI();
     } else {
@@ -1183,7 +1284,7 @@
   function frame(now) {
     var dt = Math.min((now - lastT) / 1000, 0.05);
     lastT = now;
-    if (mode === 'tutorial' || running) updatePhysics(dt);
+    if (isTutorialMode() || running) updatePhysics(dt);
     render();
     updateReadout();
     requestAnimationFrame(frame);
