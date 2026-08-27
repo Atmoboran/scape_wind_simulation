@@ -232,6 +232,7 @@
   }
   :root[data-view="desktop"] .seg-row,
   :root[data-view="desktop"] .btn-row,
+  :root[data-view="desktop"] .readout,
   :root[data-view="desktop"] .tutorial-caption{ max-width:460px; margin-left:auto; margin-right:auto; }
   :root[data-view="desktop"] .tutorial-caption{ margin-bottom:16px; }
   :root[data-view="desktop"] .btn-primary, :root[data-view="desktop"] .btn-secondary, :root[data-view="desktop"] .seg-btn{
@@ -294,18 +295,18 @@
       </div>
     </div>
 
-    <div id="sim-panel" style="display:none">
-      <div class="readout" id="readout">
-        <div>Status<b id="ro-status">Ruhig &ndash; kein Gef&auml;lle</b></div>
-        <div>Temperaturgef&auml;lle<b id="ro-dt">Land 18&deg; &middot; Meer 18&deg;</b></div>
-        <div>Windst&auml;rke
-          <div class="dots" id="ro-wind" aria-hidden="true">
-            <i></i><i></i><i></i><i></i><i></i>
-          </div>
+    <div class="readout" id="readout">
+      <div>Status<b id="ro-status">Ruhig &ndash; kein Gef&auml;lle</b></div>
+      <div>Temperaturgef&auml;lle<b id="ro-dt">Land 18&deg; &middot; Meer 18&deg;</b></div>
+      <div>Windst&auml;rke
+        <div class="dots" id="ro-wind" aria-hidden="true">
+          <i></i><i></i><i></i><i></i><i></i>
         </div>
-        <div>Uhrzeit<b id="ro-clock">04:36</b></div>
       </div>
+      <div>Uhrzeit<b id="ro-clock">06:00</b></div>
+    </div>
 
+    <div id="sim-panel" style="display:none">
       <div class="btn-row">
         <button id="sim-primary" class="btn-primary" type="button">
           <svg id="sim-primary-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4l14 8-14 8V4z" fill="currentColor" stroke="none"/></svg>
@@ -325,8 +326,8 @@
     </div>
 
     <div id="tutorial-panel">
-      <div class="tutorial-progress" id="tutorial-progress">Schritt 1 von 14</div>
-      <div class="tutorial-caption" id="tutorial-caption">Tags&uuml;ber scheint die Sonne auf Land und Meer &mdash; ungef&auml;hr gleich stark auf beide. Noch ist alles gleich warm, und ohne Unterschied gibt es auch noch keinen Wind.</div>
+      <div class="tutorial-progress" id="tutorial-progress">Schritt 1 von 15</div>
+      <div class="tutorial-caption" id="tutorial-caption">Am fr&uuml;hen Morgen sind Land und Meer ungef&auml;hr gleich warm. Es gibt deshalb kaum einen Unterschied beim Luftdruck. Die Luft ist fast &uuml;berall gleich verteilt &ndash; es weht noch kein ausgepr&auml;gter Wind.</div>
       <div class="btn-row">
         <button id="tutorial-back" class="btn-secondary" type="button" disabled>Zur&uuml;ck</button>
         <button id="tutorial-next" class="btn-primary" type="button">Weiter</button>
@@ -412,7 +413,10 @@
   // ============ DAY/NIGHT CYCLE (sim mode) ============
   // The simulation is driven by a single clock, cycleT, which only advances while running.
   // s(phase) is "how much like noon" — phase 0 = midnight, 0.5 = noon.
-  var S0 = 0.32; // crossover: calm dawn / dusk, no gradient
+  // Crossover: calm dawn / dusk, no gradient. At 0.5 the calm crossings land exactly on
+  // 06:00 and 18:00, so "the sun comes up" in the story and "the sun is drawn at the horizon"
+  // are the same moment.
+  var S0 = 0.5;
   var DT_DAY = 1.0;
   var DT_NIGHT = 0.55;
   var TAU = 2.8;
@@ -442,72 +446,121 @@
   updatePhaseAndS();
 
   // ============ TUTORIAL HELPERS ============
-  // Both tutorial tracks drive the exact same physics field as the free simulation (dtEff,
-  // particles, pressure badges) — nothing here is a simplified stand-in. What changes step to
-  // step is only which parts we've already introduced, and — via skyPhase — where in the
-  // day/night cycle the story currently sits. skyPhase feeds the same sky-colour, sun-position
-  // and "how dark is it" math the free simulation uses, so day turning to dusk to night inside
-  // a tutorial looks exactly like it does in the free simulation.
+  // Both tutorial tracks drive the exact same physics field as the free simulation — nothing
+  // here is a simplified stand-in. A step is a snapshot of the scene: what time it is, how warm
+  // land and sea are, how strong the circulation runs, how much of the flow is already
+  // organised, and which pressure centres and flow arrows have been introduced so far. Every
+  // one of those is eased toward its target rather than snapped, so stepping forward reads as
+  // the scene evolving rather than as a slide change.
+  //
+  // flow.u / flow.w scale the horizontal and vertical parts of the field independently, and
+  // flow.side restricts organised motion to one half of the domain. Together with `active` —
+  // the fraction of particles that join the organised flow at all — that is what lets an early
+  // step show "a few parcels rising over the land" without also implying a finished
+  // sea-breeze circulation at the surface.
   function sFromPhase(ph) { return 0.5 - 0.5 * Math.cos(2 * Math.PI * ph); }
   function nightFromS(s) { return Math.min(1, Math.max(0, (S0 - s) / S0)); }
 
-  // ============ TUTORIAL STEPS: SCHRITT FÜR SCHRITT (SIMPLE) ============
+  var BADGE_KEYS = ['groundWarm', 'aloftWarm', 'groundCool', 'aloftCool'];
+  var ARROW_KEYS = ['ground', 'aloft', 'up', 'down'];
+
+  // ============ TUTORIAL STEPS: SCHRITT FÜR SCHRITT ============
   var TUTORIAL_STEPS_SIMPLE = [
     {
-      caption: 'Tagsüber scheint die Sonne auf Land und Meer — ungefähr gleich stark auf beide. Noch ist alles gleich warm, und ohne Unterschied gibt es auch noch keinen Wind.',
-      dtEff: 0, landHeat: 0, landCold: 0, skyPhase: DAWN, badges: {}, highlight: null
+      caption: 'Am frühen Morgen sind Land und Meer ungefähr gleich warm. Es gibt deshalb kaum einen Unterschied beim Luftdruck. Die Luft ist fast überall gleich verteilt – es weht noch kein ausgeprägter Wind.',
+      timeH: 6.0, landTemp: 18, seaTemp: 18, dt: 0,
+      badges: {}, arrows: {}, highlight: null
     },
     {
-      caption: 'Land heizt sich viel schneller auf als Wasser. Wasser braucht viel mehr Energie, um wärmer zu werden — es ist wie ein dicker Topf, der lange braucht, bis er heiß wird. Land ist wie eine dünne Pfanne, die schnell heiß wird.',
-      dtEff: 0, landHeat: 1, landCold: 0, skyPhase: 0.30, badges: {}, highlight: null
+      caption: 'Die Sonne geht auf. Das Land erwärmt sich schneller als das Wasser. Die Luft über dem Land wird dadurch warm. Warme Luft dehnt sich aus und steigt nach oben.',
+      timeH: 6.7, landTemp: 19, seaTemp: 18, dt: 0.10,
+      flow: { u: 0, w: 1, side: 'land' }, active: 0.28,
+      badges: {}, arrows: {}, highlight: { x: 0.55, y: 0.22, rFrac: 0.22 }
     },
     {
-      caption: 'Der heiße Boden gibt seine Wärme an die Luft direkt darüber ab. Diese Luft wird also auch warm. Über dem Meer bleibt die Luft kühl.',
-      dtEff: 0, landHeat: 1, landCold: 0, skyPhase: 0.34, badges: {}, highlight: { x: 0.55, y: 0.12, rFrac: 0.2 }
+      caption: 'Immer mehr warme Luft steigt über dem Land nach oben. Dadurch sind in Bodennähe weniger Luft-Kügelchen. Der Luftdruck am Boden wird niedriger: Es entsteht ein Bodentief. Gleichzeitig sammelt sich weiter oben mehr Luft. Dort entsteht ein Höhenhoch.',
+      timeH: 7.2, landTemp: 20, seaTemp: 18, dt: 0.34,
+      flow: { u: 0.12, w: 1, side: 'land' }, active: 0.6,
+      badges: { groundWarm: true, aloftWarm: true },
+      arrows: { up: true }, highlight: { x: 0.55, y: 0.13, rFrac: 0.2 }
     },
     {
-      caption: 'Warme Luft ist leichter als kalte Luft — so wie ein aufgeblasener Luftballon in kaltem Wasser nach oben will.',
-      dtEff: 0.15, landHeat: 1, landCold: 0, skyPhase: 0.37, badges: {}, highlight: { x: 0.55, y: 0.12, rFrac: 0.2 }
+      caption: 'Über dem kühleren Meer ist die Luft dichter. Am Boden ist der Luftdruck dort höher als über dem warmen Land. Die Luft bewegt sich deshalb vom Bodenhoch über dem Meer zum Bodentief über dem Land.',
+      timeH: 7.5, landTemp: 21, seaTemp: 18, dt: 0.42,
+      flow: { u: 0.6, w: 1 }, active: 0.8,
+      badges: { groundWarm: true, aloftWarm: true, groundCool: true },
+      arrows: { ground: true, up: true }, highlight: { x: -0.3, y: 0.28, rFrac: 0.3 }
     },
     {
-      caption: 'Weil sie leicht ist, steigt die warme Luft über Land nach oben, so wie eine Blase im Wasser aufsteigt. Schau, wie sich die Luft dort oben sammelt.',
-      dtEff: 0.45, landHeat: 1, landCold: 0, skyPhase: 0.40, badges: {}, highlight: { x: 0.55, y: 0.5, rFrac: 0.24 }
+      caption: 'Die Luft strömt vom Meer zum Land. Wir spüren diese Bewegung als Seewind. Je größer der Temperatur- und damit der Druckunterschied wird, desto stärker kann der Wind werden.',
+      timeH: 7.77, landTemp: 21, seaTemp: 18, dt: 0.58,
+      badges: { groundWarm: true, aloftWarm: true, groundCool: true },
+      arrows: { ground: true, up: true }, highlight: { x: 0, y: 0.28, rFrac: 0.32 }
     },
     {
-      caption: 'Weil ständig Luft nach oben wegzieht, ist direkt am Boden über Land weniger Luft übrig. Weniger Luft bedeutet: weniger Druck. Das nennt man ein Bodentief.',
-      dtEff: 0.55, landHeat: 1, landCold: 0, skyPhase: 0.43, badges: { groundWarm: true }, highlight: { x: 0.55, y: 0.1, rFrac: 0.14 }
+      caption: 'Die Luft, die über dem Land aufgestiegen ist, kann nicht einfach dort bleiben. Weiter oben strömt sie deshalb vom Höhenhoch über dem Land zum Höhentief über dem Meer. Über dem Meer kühlt die Luft wieder ab und sinkt nach unten.',
+      timeH: 9.0, landTemp: 21, seaTemp: 18, dt: 0.75,
+      badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true },
+      arrows: { ground: true, aloft: true, up: true, down: true },
+      highlight: { x: 0, y: 0.68, rFrac: 0.32 }
     },
     {
-      caption: 'Die kühle Luft über dem Meer steigt nicht auf. Dort bleibt mehr Luft am Boden — also mehr Druck.',
-      dtEff: 0.6, landHeat: 1, landCold: 0, skyPhase: 0.46, badges: { groundWarm: true, groundCool: true }, highlight: { x: -0.55, y: 0.1, rFrac: 0.24 }
+      caption: 'Jetzt ist der Kreislauf geschlossen: Am Boden Meer → Land, über dem Land steigt die Luft auf ↑, in der Höhe Land → Meer, über dem Meer sinkt sie ab ↓. So entsteht durch die unterschiedliche Erwärmung von Land und Meer eine Land-See-Wind-Zirkulation.',
+      timeH: 11.0, landTemp: 21, seaTemp: 18, dt: 0.9,
+      badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true },
+      arrows: { ground: true, aloft: true, up: true, down: true }, highlight: null
     },
     {
-      caption: 'Luft fließt immer dorthin, wo weniger Druck ist — so wie Wasser bergab fließt. Am Boden strömt die Luft deshalb vom Meer zum Land. Das ist der Wind, den man am Strand spürt: der Seewind.',
-      dtEff: 0.8, landHeat: 1, landCold: 0, skyPhase: 0.49, badges: { groundWarm: true, groundCool: true }, highlight: { x: -0.15, y: 0.05, rFrac: 0.34 }
+      caption: 'Wir können uns die Luft wie ganz viele kleine Kügelchen vorstellen. Erwärmt die Sonne das Land stärker als das Meer, verändert sich die Verteilung dieser Kügelchen – und es entstehen Druckunterschiede. Die Luft bewegt sich immer von Bereichen mit höherem Druck zu Bereichen mit niedrigerem Druck und macht die Unterschiede so wieder kleiner. Merksatz: Land wird schneller warm als das Meer. Warme Luft steigt auf. Kühlere Luft vom Meer strömt nach. → Seewind entsteht.',
+      timeH: 13.0, landTemp: 21, seaTemp: 18, dt: 1.0,
+      badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true },
+      arrows: { ground: true, aloft: true, up: true, down: true }, highlight: null,
+      memo: 'Sonne erwärmt Land und Meer unterschiedlich → Druckunterschiede entstehen → Luft kommt in Bewegung → Wind entsteht.',
+      note: true
     },
     {
-      caption: 'Die Luft, die über Land aufgestiegen ist, muss ja irgendwohin. Hoch oben strömt sie zurück in Richtung Meer.',
-      dtEff: 0.95, landHeat: 1, landCold: 0, skyPhase: 0.52, badges: { groundWarm: true, aloftWarm: true, groundCool: true }, highlight: { x: 0, y: 0.85, rFrac: 0.3 }
+      caption: 'Am Abend wird die Sonne schwächer und schließlich geht sie unter. Das Land gibt seine Wärme schnell wieder ab. Das Meer dagegen verändert seine Temperatur viel langsamer und bleibt noch länger warm. Der Temperaturunterschied wird zunächst kleiner. Dadurch wird auch der Seewind schwächer.',
+      timeH: 17.9, landTemp: 18.4, seaTemp: 18, dt: 0.08,
+      badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, badgeFade: true,
+      arrows: { ground: true, aloft: true, up: true, down: true }, highlight: null
     },
     {
-      caption: 'Über dem Meer angekommen, kühlt sich die Luft ab und sinkt langsam wieder herunter. Der Kreis schließt sich: auf über Land, hinüber zum Meer, ab über dem Meer, zurück am Boden zum Land.',
-      dtEff: 1.0, landHeat: 1, landCold: 0, skyPhase: 0.55, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: { x: -0.55, y: 0.45, rFrac: 0.24 }
+      caption: 'Jetzt ist die Sonne weg. Das Land kühlt schneller ab als das Wasser. Die Luft über dem Land wird dadurch ebenfalls kälter. Kalte Luft ist dichter und sinkt nach unten.',
+      timeH: 21.5, landTemp: 16, seaTemp: 18, dt: -0.30,
+      flow: { u: 0.15, w: 1 }, active: 0.7,
+      badges: {}, arrows: { down: true }, highlight: { x: 0.55, y: 0.45, rFrac: 0.26 }
     },
     {
-      caption: 'Nachts dreht sich alles um: Das Land verliert seine Wärme schnell, das Wasser hält seine Wärme viel länger.',
-      dtEff: 0.2, landHeat: 0, landCold: 0.5, skyPhase: 0.85, badges: {}, highlight: null
+      caption: 'Weil die kalte Luft über dem Land nach unten sinkt, sammeln sich dort mehr Luft-Kügelchen. Der Luftdruck am Boden steigt: Über dem Land entsteht jetzt ein Bodenhoch. Über dem noch wärmeren Meer steigt dagegen warme Luft langsam auf. Dort entsteht ein Bodentief.',
+      timeH: 23.0, landTemp: 15, seaTemp: 18, dt: -0.42,
+      flow: { u: 0.3, w: 1 }, active: 0.85,
+      badges: { groundWarm: true, groundCool: true },
+      arrows: { up: true, down: true }, highlight: { x: 0.55, y: 0.13, rFrac: 0.22 }
     },
     {
-      caption: 'Jetzt ist das Meer der wärmere Ort. Über dem Meer steigt jetzt die warme Luft auf, über dem Land sinkt die kühle Luft ab.',
-      dtEff: -0.5, landHeat: 0, landCold: 0.8, skyPhase: 0.9, badges: { groundWarm: true }, highlight: null
+      caption: 'Jetzt ist der Luftdruck am Boden über dem Land höher als über dem Meer. Deshalb strömt die Luft vom Bodenhoch über dem Land zum Bodentief über dem Meer. Es entsteht der Landwind.',
+      timeH: 25.0, landTemp: 14.5, seaTemp: 17.8, dt: -0.58,
+      badges: { groundWarm: true, groundCool: true },
+      arrows: { ground: true, up: true, down: true }, highlight: { x: 0, y: 0.28, rFrac: 0.32 }
     },
     {
-      caption: 'Der Wind dreht sich um: Am Boden fließt er jetzt vom Land zum Meer — der Landwind. Er ist meist schwächer, weil der Temperaturunterschied nachts kleiner ist.',
-      dtEff: -0.65, landHeat: 0, landCold: 0.9, skyPhase: 0.95, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: null
+      caption: 'Über dem Meer steigt die wärmere Luft auf. Oben entsteht dadurch ein Höhenhoch. Die Luft strömt in der Höhe vom Meer zurück zum Land. Über dem kühlen Land sinkt sie wieder nach unten. So ist der Kreislauf wieder geschlossen – nur diesmal in die entgegengesetzte Richtung.',
+      timeH: 27.0, landTemp: 14, seaTemp: 17.8, dt: -0.65,
+      badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true },
+      arrows: { ground: true, aloft: true, up: true, down: true },
+      highlight: { x: 0, y: 0.68, rFrac: 0.32 }
     },
     {
-      caption: 'Wichtig: Die Druckunterschiede dabei sind winzig — meist nur 1 bis 3 hPa. Das ist kein „richtiges“ Sturmtief, sondern nur eine kleine Delle im großen, sonst ruhigen Luftmeer. Trotzdem reicht das, um einen spürbaren Wind zu erzeugen, weil Land und Meer so nah beieinander liegen.',
-      dtEff: -0.65, landHeat: 0, landCold: 0.9, skyPhase: 0.95, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: null, note: true
+      caption: 'Am nächsten Morgen geht die Sonne wieder auf. Das Land erwärmt sich schneller als das Meer. Die Luft über dem Land steigt wieder auf und der Kreislauf dreht sich erneut um. Aus dem Landwind der Nacht wird wieder der Seewind des Tages.',
+      timeH: 31.5, landTemp: 20, seaTemp: 18, dt: 0.58,
+      badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true },
+      arrows: { ground: true, aloft: true, up: true, down: true }, highlight: null
+    },
+    {
+      caption: 'Der ganze Tag-Nacht-Kreislauf am Stück: Am Tag wird das Land schneller warm — die Luft steigt über dem Land auf, am Boden entsteht ein Tief, und es weht Seewind. In der Nacht wird das Land schneller kalt — die Luft sinkt über dem Land ab, am Boden entsteht ein Hoch, und es weht Landwind. Das Meer verändert seine Temperatur viel langsamer als das Land. Genau dieser Unterschied bringt die Luft in Bewegung.',
+      autoCycle: true, dayNightLabel: true,
+      badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, badgeFade: true,
+      arrows: { ground: true, aloft: true, up: true, down: true }, highlight: null, note: true
     }
   ];
 
@@ -515,55 +568,82 @@
   var TUTORIAL_STEPS_EXPERT = [
     {
       caption: 'Am frühen Morgen liefert die Sonne auf Land und Meer nahezu die gleiche Strahlungsenergie pro Quadratmeter. Der Unterschied entsteht nicht bei der Einstrahlung, sondern danach — bei der Frage, was mit dieser Energie passiert.',
-      dtEff: 0, landHeat: 0, landCold: 0, skyPhase: DAWN, badges: {}, highlight: null
+      timeH: 5.2, landTemp: 18, seaTemp: 18, dt: 0,
+      badges: {}, arrows: {}, highlight: null
     },
     {
       caption: 'Wasser hat eine etwa vier- bis fünfmal höhere spezifische Wärmekapazität als trockener Boden. Zusätzlich verteilt sich die Energie im Meer durch Durchmischung und Verdunstung auf viele Meter Tiefe, während sie an Land nur die obersten Zentimeter erwärmt. Deshalb steigt die Landoberfläche um ein Vielfaches schneller in der Temperatur.',
-      dtEff: 0, landHeat: 1, landCold: 0, skyPhase: 0.28, badges: {}, highlight: null
+      timeH: 6.7, landTemp: 19.5, seaTemp: 18, dt: 0.10,
+      flow: { u: 0, w: 1, side: 'land' }, active: 0.3,
+      badges: {}, arrows: {}, highlight: null
     },
     {
       caption: 'Die unterste Luftschicht, die Grenzschicht, nimmt die Wärme des Bodens durch Kontakt und Turbulenz auf. Über Land wird sie dadurch schnell einige Grad wärmer als die freie Atmosphäre darüber; über dem Meer bleibt sie fast unverändert.',
-      dtEff: 0.1, landHeat: 1, landCold: 0, skyPhase: 0.32, badges: {}, highlight: { x: 0.55, y: 0.12, rFrac: 0.22 }
+      timeH: 7.7, landTemp: 20, seaTemp: 18, dt: 0.20,
+      flow: { u: 0.1, w: 1, side: 'land' }, active: 0.5,
+      badges: {}, arrows: { up: true }, highlight: { x: 0.55, y: 0.14, rFrac: 0.22 }
     },
     {
       caption: 'Warme Luft dehnt sich aus und wird dadurch leichter, also weniger dicht, als ihre kühlere Umgebung. Dieser Dichteunterschied — der thermische Auftrieb — ist die eigentliche Antriebskraft der gesamten Zirkulation.',
-      dtEff: 0.25, landHeat: 1, landCold: 0, skyPhase: 0.35, badges: {}, highlight: { x: 0.55, y: 0.12, rFrac: 0.22 }
+      timeH: 8.4, landTemp: 20.5, seaTemp: 18, dt: 0.30,
+      flow: { u: 0.15, w: 1 }, active: 0.6,
+      badges: {}, arrows: { up: true }, highlight: { x: 0.55, y: 0.3, rFrac: 0.22 }
     },
     {
       caption: 'Weil sie leichter ist, beginnt die erwärmte Luft als Thermik über dem Land aufzusteigen. Dabei dehnt sie sich in der dünneren Höhenluft aus und kühlt sich adiabatisch ab — allein durch den sinkenden Druck, nicht weil ihr aktiv Wärme entzogen wird.',
-      dtEff: 0.45, landHeat: 1, landCold: 0, skyPhase: 0.38, badges: {}, highlight: { x: 0.55, y: 0.5, rFrac: 0.24 }
+      timeH: 9.1, landTemp: 21, seaTemp: 18, dt: 0.45,
+      flow: { u: 0.4, w: 1 }, active: 0.8,
+      badges: {}, arrows: { up: true }, highlight: { x: 0.55, y: 0.5, rFrac: 0.24 }
     },
     {
       caption: 'Weil ständig Luftmasse nach oben abtransportiert wird, verringert sich die Masse der Luftsäule über dem Land in Bodennähe. Nach dem Prinzip der Massenerhaltung bedeutet weniger Masse in der Säule: niedrigerer Luftdruck am Boden — ein thermisches Bodentief.',
-      dtEff: 0.55, landHeat: 1, landCold: 0, skyPhase: 0.41, badges: { groundWarm: true }, highlight: { x: 0.55, y: 0.1, rFrac: 0.14 }
+      timeH: 9.8, landTemp: 21.5, seaTemp: 18, dt: 0.55,
+      badges: { groundWarm: true }, arrows: { up: true },
+      highlight: { x: 0.55, y: 0.13, rFrac: 0.16 }
     },
     {
       caption: 'Über dem Meer fehlt dieser Auftrieb, die Luftsäule bleibt weitgehend unverändert. Im Vergleich zum Land ist der Bodendruck dort deshalb relativ höher — nicht weil dort Luft hinzukommt, sondern weil sie über Land wegfällt.',
-      dtEff: 0.62, landHeat: 1, landCold: 0, skyPhase: 0.44, badges: { groundWarm: true, groundCool: true }, highlight: { x: -0.55, y: 0.1, rFrac: 0.24 }
+      timeH: 10.6, landTemp: 22, seaTemp: 18, dt: 0.62,
+      badges: { groundWarm: true, groundCool: true }, arrows: { up: true },
+      highlight: { x: -0.55, y: 0.13, rFrac: 0.24 }
     },
     {
       caption: 'Jeder Druckunterschied erzeugt eine Kraft, die Druckgradientkraft, die Luft vom hohen zum niedrigen Druck beschleunigt. Am Boden fließt die Luft deshalb vom Meer zum Land: der Seewind. Typische Druckunterschiede dabei sind winzig, oft nur 1 bis 3 Hektopascal.',
-      dtEff: 0.8, landHeat: 1, landCold: 0, skyPhase: 0.47, badges: { groundWarm: true, groundCool: true }, highlight: { x: -0.15, y: 0.05, rFrac: 0.34 }
+      timeH: 11.3, landTemp: 22.5, seaTemp: 18, dt: 0.80,
+      badges: { groundWarm: true, groundCool: true },
+      arrows: { ground: true, up: true }, highlight: { x: 0, y: 0.28, rFrac: 0.32 }
     },
     {
       caption: 'Die aufgestiegene Luft kann sich nicht endlos stauen. In der Höhe strömt sie zum Meer zurück und erzeugt dort das Gegenstück: ein Höhenhoch über dem Land, ein Höhentief über dem Meer. So schließt sich der Kreislauf auch in der Vertikalen.',
-      dtEff: 0.92, landHeat: 1, landCold: 0, skyPhase: 0.5, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: { x: 0, y: 0.85, rFrac: 0.3 }
+      timeH: 12.0, landTemp: 23, seaTemp: 18, dt: 0.92,
+      badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true },
+      arrows: { ground: true, aloft: true, up: true, down: true },
+      highlight: { x: 0, y: 0.68, rFrac: 0.32 }
     },
     {
       caption: 'Über dem Meer sinkt die zurückgeströmte Luft langsam wieder ab — man nennt das Subsidenz — und erwärmt sich dabei leicht durch die Kompression. Am Boden angekommen, strömt sie erneut als Seewind los: eine geschlossene Zelle, keine einmalige Bewegung.',
-      dtEff: 1.0, landHeat: 1, landCold: 0, skyPhase: 0.53, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: { x: -0.55, y: 0.45, rFrac: 0.24 }
+      timeH: 12.7, landTemp: 23, seaTemp: 18, dt: 1.0,
+      badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true },
+      arrows: { ground: true, aloft: true, up: true, down: true },
+      highlight: { x: -0.55, y: 0.45, rFrac: 0.24 }
     },
     {
       caption: 'Weil das Aufheizen von Boden und Luft Zeit braucht, ist der Seewind selten schon mittags am stärksten, sondern meist erst am frühen bis mittleren Nachmittag: Die Temperaturdifferenz erreicht ihr Maximum später als die Sonneneinstrahlung.',
-      dtEff: 1.0, landHeat: 1, landCold: 0, skyPhase: 0.58, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: null
+      timeH: 13.9, landTemp: 23.5, seaTemp: 18, dt: 1.0,
+      badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true },
+      arrows: { ground: true, aloft: true, up: true, down: true }, highlight: null
     },
     {
       caption: 'Nachts strahlt das Land seine Wärme schnell an den klaren Himmel ab und kühlt stark aus, während das Meer seine gespeicherte Wärme nur langsam wieder abgibt. Jetzt ist die Luft über dem Meer relativ wärmer, steigt dort auf, und am Boden weht der Landwind vom Land zum Meer — meist schwächer, weil der nächtliche Temperaturunterschied kleiner ausfällt.',
-      dtEff: -0.55, landHeat: 0, landCold: 0.85, skyPhase: 0.92, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: null
+      timeH: 22.1, landTemp: 15, seaTemp: 18, dt: -0.55,
+      badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true },
+      arrows: { ground: true, aloft: true, up: true, down: true }, highlight: null
     },
     {
       caption: 'Grenzen des Modells: In Wirklichkeit wirken weitere Effekte mit — Reibung an der Oberfläche bremst und dreht den Wind, die Corioliskraft lenkt ihn über größere Distanzen leicht seitlich ab, Feuchtigkeit und Wolken verändern die Erwärmung, und eine Inversionsschicht kann die Aufstiegshöhe begrenzen. Das Grundprinzip bleibt aber immer dasselbe: Ungleiche Erwärmung erzeugt einen Druckunterschied, und die Druckgradientkraft versucht, ihn wieder auszugleichen.',
-      dtEff: -0.55, landHeat: 0, landCold: 0.85, skyPhase: 0.95, badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, highlight: null, note: true
+      timeH: 22.8, landTemp: 15, seaTemp: 18, dt: -0.55,
+      badges: { groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true },
+      arrows: { ground: true, aloft: true, up: true, down: true }, highlight: null, note: true
     }
   ];
 
@@ -573,6 +653,10 @@
   function isTutorialMode() {
     return mode === 'tutorial' || mode === 'expert';
   }
+  function currentStep() {
+    return isTutorialMode() ? currentTutorialSteps()[tutorialIndex] : null;
+  }
+  function stepFlow(step) { return step && step.flow ? step.flow : {}; }
 
   // ============ MODE ============
   var mode = 'tutorial'; // 'sim' | 'tutorial' | 'expert'
@@ -586,6 +670,10 @@
     p.x = (Math.random() * 2 - 1);
     p.y = Math.random();
     p.px = p.x; p.py = p.y;
+    // Stable per-parcel draw, compared against activeEff to decide whether this parcel has
+    // joined the organised circulation yet. That is what makes "only a few parcels rise at
+    // first" possible without changing the field itself.
+    p.seed = Math.random();
     return p;
   }
   function initParticles() {
@@ -603,10 +691,56 @@
   // a set of particles that can pile up or drift away.
   function fieldAt(x, y) {
     var theta = Math.PI * (x + 1) / 2;
-    var u = dtEff * K * Math.PI * Math.sin(theta) * Math.cos(Math.PI * y);
-    var w = -dtEff * K * (Math.PI / 2) * Math.cos(theta) * Math.sin(Math.PI * y);
+    var u = dtEff * K * Math.PI * Math.sin(theta) * Math.cos(Math.PI * y) * uScaleEff;
+    var w = -dtEff * K * (Math.PI / 2) * Math.cos(theta) * Math.sin(Math.PI * y) * wScaleEff;
     return { u: u, w: w };
   }
+
+  // ============ EASED SCENE STATE ============
+  // Everything a step can set is held as a target plus an eased current value, so moving
+  // between steps animates the scene instead of cutting to it.
+  var TEMP_TAU = 1.6, FLOW_TAU = 1.2, CLOCK_TAU = 1.6, ALPHA_TAU = 0.7;
+  var BASE_TEMP = 18;
+
+  var landTempEff = BASE_TEMP, landTempTarget = BASE_TEMP;
+  var seaTempEff = BASE_TEMP, seaTempTarget = BASE_TEMP;
+  var uScaleEff = 1, uScaleTarget = 1;
+  var wScaleEff = 1, wScaleTarget = 1;
+  var activeEff = 1, activeTarget = 1;
+  var flowSide = null;
+  // clockH is kept unwrapped (it may exceed 24) so easing across midnight always runs
+  // forwards through the night rather than rewinding through the whole day.
+  var clockHEff = 6, clockHTarget = 6;
+  var badgeAlphaEff = { groundWarm: 0, aloftWarm: 0, groundCool: 0, aloftCool: 0 };
+  var arrowAlphaEff = { ground: 0, aloft: 0, up: 0, down: 0 };
+
+  function ease(cur, target, dt, tau) { return cur + (target - cur) * Math.min(1, dt / tau); }
+
+  // How dark the sky currently is, refreshed each frame. Labels drawn over the sky (badge
+  // captions, thermometer readings, the clock) have to flip to light ink at night, otherwise
+  // they vanish into the night sky exactly when the land breeze is the thing to look at.
+  var nightLevel = 0;
+  function skyInk() { return nightLevel > 0.45 ? '#ffffff' : '#111111'; }
+  function skyInkHalo() { return nightLevel > 0.45 ? 'rgba(17,17,17,0.85)' : 'rgba(255,255,255,0.85)'; }
+
+  function drawSkyLabel(text, x, y, font, align) {
+    ctx.save();
+    ctx.font = font;
+    ctx.textAlign = align || 'center';
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = skyInkHalo();
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = skyInk();
+    ctx.fillText(text, x, y);
+    ctx.restore();
+  }
+
+  // The surface wind is the horizontal part of the flow only: a step that lifts air straight
+  // up over the land has a circulation but no sea breeze yet, and the vane, the strength dots
+  // and the status line must all say so.
+  function groundWind() { return dtEff * uScaleEff; }
+  function flowStrength() { return Math.min(1, Math.max(0, (Math.abs(dtEff) - 0.05) / 0.3)); }
 
   // ============ SIM STATE ============
   var SIM_SETUP = 'setup', SIM_RUN = 'run', SIM_PAUSED = 'paused';
@@ -614,21 +748,51 @@
   var running = false;
 
   function updatePhysics(dt) {
-    if (mode === 'sim') {
+    var step = currentStep();
+    var cycleDriven = mode === 'sim' || (step && step.autoCycle);
+
+    if (cycleDriven) {
       cycleT += dt;
       updatePhaseAndS();
-    } else {
-      dtTarget = currentTutorialSteps()[tutorialIndex].dtEff;
+      clockHEff = clockHTarget = phase * 24;
+      landTempTarget = BASE_TEMP + dtEff * 9;
+      seaTempTarget = BASE_TEMP + dtEff * 1.2;
+      uScaleTarget = 1; wScaleTarget = 1; activeTarget = 1; flowSide = null;
+    } else if (step) {
+      var f = stepFlow(step);
+      dtTarget = step.dt;
+      landTempTarget = step.landTemp;
+      seaTempTarget = step.seaTemp;
+      uScaleTarget = f.u !== undefined ? f.u : 1;
+      wScaleTarget = f.w !== undefined ? f.w : 1;
+      activeTarget = step.active !== undefined ? step.active : 1;
+      flowSide = f.side || null;
+      clockHTarget = step.timeH;
+      clockHEff = ease(clockHEff, clockHTarget, dt, CLOCK_TAU);
+      phase = ((clockHEff / 24) % 1 + 1) % 1;
+      sVal = sFromPhase(phase);
     }
-    dtEff += (dtTarget - dtEff) * Math.min(1, dt / TAU);
+
+    dtEff = ease(dtEff, dtTarget, dt, TAU);
+    landTempEff = ease(landTempEff, landTempTarget, dt, TEMP_TAU);
+    seaTempEff = ease(seaTempEff, seaTempTarget, dt, TEMP_TAU);
+    uScaleEff = ease(uScaleEff, uScaleTarget, dt, FLOW_TAU);
+    wScaleEff = ease(wScaleEff, wScaleTarget, dt, FLOW_TAU);
+    activeEff = ease(activeEff, activeTarget, dt, FLOW_TAU);
+
+    updateOverlayAlphas(dt, step);
 
     for (var i = 0; i < particles.length; i++) {
       var p = particles[i];
       p.px = p.x; p.py = p.y;
-      var f = fieldAt(p.x, p.y);
 
-      p.x += f.u * dt;
-      p.y += f.w * dt;
+      var joined = p.seed < activeEff &&
+        (!flowSide || (flowSide === 'land' ? p.x > 0 : p.x < 0));
+      if (joined) {
+        var fv = fieldAt(p.x, p.y);
+        p.x += fv.u * dt;
+        p.y += fv.w * dt;
+      }
       p.x += (Math.random() * 2 - 1) * JITTER * dt;
       p.y += (Math.random() * 2 - 1) * JITTER * 0.6 * dt;
 
@@ -641,12 +805,71 @@
     }
   }
 
+  // Badges and arrows fade rather than pop. A step listing a badge shows it solid, unless the
+  // step asks it to follow the circulation strength (badgeFade) — which is what lets the
+  // evening step dim all four away as the gradient collapses, and lets them come back on the
+  // opposite sides after the reversal without ever visibly jumping across the scene.
+  function updateOverlayAlphas(dt, step) {
+    var strength = flowStrength();
+    var i, key;
+
+    if (step) {
+      var badgeBase = step.badgeFade ? strength : 1;
+      for (i = 0; i < BADGE_KEYS.length; i++) {
+        key = BADGE_KEYS[i];
+        badgeAlphaEff[key] = ease(badgeAlphaEff[key], step.badges[key] ? badgeBase : 0, dt, ALPHA_TAU);
+      }
+      for (i = 0; i < ARROW_KEYS.length; i++) {
+        key = ARROW_KEYS[i];
+        var on = step.arrows && step.arrows[key];
+        var target = key === 'ground'
+          ? Math.min(1, Math.max(0, (Math.abs(groundWind()) - 0.05) / 0.3))
+          : strength;
+        arrowAlphaEff[key] = ease(arrowAlphaEff[key], on ? target : 0, dt, ALPHA_TAU);
+      }
+    } else {
+      var simBadge = Math.min(1, Math.max(0, (Math.abs(dtEff) - 0.08) / 0.22));
+      for (i = 0; i < BADGE_KEYS.length; i++) {
+        badgeAlphaEff[BADGE_KEYS[i]] = simBadge;
+      }
+      for (i = 0; i < ARROW_KEYS.length; i++) {
+        arrowAlphaEff[ARROW_KEYS[i]] = strength;
+      }
+    }
+  }
+
+  // Snap every eased value straight to a step's targets — used when entering a step mode, so
+  // the first step opens in its finished state instead of animating in from whatever the
+  // previous mode left behind.
+  function snapToStep() {
+    var step = currentStep();
+    if (!step) return;
+    var f = stepFlow(step);
+    if (step.autoCycle) {
+      cycleT = (clockHEff / 24 - PHASE_OFFSET) * DAY_PERIOD;
+      updatePhaseAndS();
+    } else {
+      dtEff = dtTarget = step.dt;
+      landTempEff = landTempTarget = step.landTemp;
+      seaTempEff = seaTempTarget = step.seaTemp;
+      clockHEff = clockHTarget = step.timeH;
+      phase = ((clockHEff / 24) % 1 + 1) % 1;
+      sVal = sFromPhase(phase);
+    }
+    uScaleEff = uScaleTarget = f.u !== undefined ? f.u : 1;
+    wScaleEff = wScaleTarget = f.w !== undefined ? f.w : 1;
+    activeEff = activeTarget = step.active !== undefined ? step.active : 1;
+    flowSide = f.side || null;
+    updateOverlayAlphas(999, step);
+  }
+
   // ============ COLOR HELPERS ============
   function hexToRgb(hex) {
     var v = parseInt(hex.slice(1), 16);
     return { r: (v >> 16) & 255, g: (v >> 8) & 255, b: v & 255 };
   }
   function lerp(a, b, t) { return a + (b - a) * t; }
+  function rgbStr(c) { return 'rgb(' + c.r + ',' + c.g + ',' + c.b + ')'; }
   function lerpColor(c1, c2, t) {
     t = Math.min(1, Math.max(0, t));
     return 'rgb(' + Math.round(lerp(c1.r, c2.r, t)) + ',' + Math.round(lerp(c1.g, c2.g, t)) + ',' + Math.round(lerp(c1.b, c2.b, t)) + ')';
@@ -663,11 +886,18 @@
   // Sky colour cycles through three stops across the day: deep night, a sunset-orange glow
   // at dawn/dusk, and the pale midday sky — a plain channel blend, kept deliberately smooth
   // and restrained (no jump through pink) rather than a vivid multi-hue sweep.
+  // The orange only occupies a roughly 90-minute band either side of sunrise and sunset;
+  // outside it the sky is plain night or plain day. A glow that lingered all morning would
+  // read as evening during the steps that are meant to be broad daylight.
+  var GLOW_BAND = 0.0625; // 1.5 h, as a fraction of the day
   function skyColorAt(ph) {
-    if (ph < DAWN) return lerpColor(COL_NIGHT_SKY, COL_GLOW_SKY, ph / DAWN);
-    if (ph < 0.5) return lerpColor(COL_GLOW_SKY, COL_DAY_SKY, (ph - DAWN) / (0.5 - DAWN));
-    if (ph < DUSK) return lerpColor(COL_DAY_SKY, COL_GLOW_SKY, (ph - 0.5) / (DUSK - 0.5));
-    return lerpColor(COL_GLOW_SKY, COL_NIGHT_SKY, (ph - DUSK) / (1 - DUSK));
+    if (ph < DAWN - GLOW_BAND) return rgbStr(COL_NIGHT_SKY);
+    if (ph < DAWN) return lerpColor(COL_NIGHT_SKY, COL_GLOW_SKY, (ph - (DAWN - GLOW_BAND)) / GLOW_BAND);
+    if (ph < DAWN + GLOW_BAND) return lerpColor(COL_GLOW_SKY, COL_DAY_SKY, (ph - DAWN) / GLOW_BAND);
+    if (ph < DUSK - GLOW_BAND) return rgbStr(COL_DAY_SKY);
+    if (ph < DUSK) return lerpColor(COL_DAY_SKY, COL_GLOW_SKY, (ph - (DUSK - GLOW_BAND)) / GLOW_BAND);
+    if (ph < DUSK + GLOW_BAND) return lerpColor(COL_GLOW_SKY, COL_NIGHT_SKY, (ph - DUSK) / GLOW_BAND);
+    return rgbStr(COL_NIGHT_SKY);
   }
 
   // ============ CLOCK ============
@@ -759,22 +989,18 @@
     ctx.arc(cx, bulbY, bulbR - 2.3, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.font = '800 10.5px Archivo, sans-serif';
-    ctx.fillStyle = '#111111';
-    ctx.textAlign = 'center';
-    ctx.fillText(Math.round(tempC) + '°', cx, tubeTopY - 6);
-    ctx.textAlign = 'left';
+    drawSkyLabel(Math.round(tempC) + '°', cx, tubeTopY - 6, '800 10.5px Archivo, sans-serif', 'center');
   }
 
   // ============ RENDER ============
   function render() {
-    var tut = isTutorialMode() ? currentTutorialSteps()[tutorialIndex] : null;
-    var skyPhase = mode === 'sim' ? phase : tut.skyPhase;
+    var tut = currentStep();
+    var skyPhase = phase;
     ctx.fillStyle = skyColorAt(skyPhase);
     ctx.fillRect(0, 0, W, H);
 
-    var curS = mode === 'sim' ? sVal : sFromPhase(skyPhase);
-    var night = nightFromS(curS);
+    var night = nightFromS(sVal);
+    nightLevel = night;
     if (night > 0.15) {
       ctx.fillStyle = 'rgba(255,255,255,' + (0.5 * night) + ')';
       var stars = [[0.08,0.08],[0.18,0.2],[0.3,0.06],[0.62,0.1],[0.78,0.18],[0.88,0.07],[0.42,0.15],[0.7,0.05]];
@@ -785,14 +1011,10 @@
       }
     }
 
-    var landHeatT, landColdT;
-    if (mode === 'sim') {
-      landHeatT = Math.max(0, (sVal - S0) / (1 - S0));
-      landColdT = Math.max(0, (S0 - sVal) / S0);
-    } else {
-      landHeatT = tut.landHeat;
-      landColdT = tut.landCold || 0;
-    }
+    // Land colour follows the land's actual temperature, so the ground tint, the thermometer
+    // and the readout can never disagree with each other.
+    var landHeatT = Math.min(1, Math.max(0, (landTempEff - BASE_TEMP) / 6));
+    var landColdT = Math.min(1, Math.max(0, (BASE_TEMP - landTempEff) / 5));
     var landColor = landHeatT > 0
       ? lerpColor(COL_LAND_NEUTRAL, COL_LAND_HOT, landHeatT)
       : lerpColor(COL_LAND_NEUTRAL, COL_LAND_COLD, landColdT);
@@ -827,70 +1049,19 @@
 
     drawWindvane();
 
-    // Sun: rises and sets on a fixed vertical line above the coastline, only above the
-    // horizon between the dawn and dusk calm-crossings — driven by skyPhase, which is either
-    // the live cycle phase (sim mode) or each step's chosen moment in the day (tutorial
-    // modes). No moon at night — that would risk looking like the moon is what flips the
-    // wind, which it isn't. The clock is the honest night indicator instead, and it now runs
-    // in every mode, ticking through the story's own timeline in the tutorial modes.
-    var dayFrac = (skyPhase - DAWN) / (DUSK - DAWN);
-    if (dayFrac >= 0 && dayFrac <= 1) {
-      var sunX = W * 0.5;
-      var sunLowY = atmoTop + (groundY - atmoTop) * 0.55;
-      var sunHighY = atmoTop + (groundY - atmoTop) * 0.08;
-      var sunY = lerp(sunLowY, sunHighY, Math.sin(Math.PI * dayFrac));
-
-      var glowR = sunR * (1.6 + 0.5 * landHeatT);
-      var grad = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, glowR);
-      grad.addColorStop(0, 'rgba(255,228,0,' + (0.35 * (0.4 + landHeatT)) + ')');
-      grad.addColorStop(1, 'rgba(255,228,0,0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(sunX, sunY, glowR, 0, Math.PI * 2);
-      ctx.fill();
-
-      var nRays = 8;
-      ctx.strokeStyle = '#ef8f2c';
-      ctx.lineWidth = 2.5;
-      ctx.lineCap = 'round';
-      for (var ri = 0; ri < nRays; ri++) {
-        var a = (ri / nRays) * Math.PI * 2;
-        var r1 = sunR + 4, r2 = sunR + 9 + 3 * landHeatT;
-        ctx.beginPath();
-        ctx.moveTo(sunX + Math.cos(a) * r1, sunY + Math.sin(a) * r1);
-        ctx.lineTo(sunX + Math.cos(a) * r2, sunY + Math.sin(a) * r2);
-        ctx.stroke();
-      }
-      ctx.fillStyle = lerpColor(hexToRgb('#ffe400'), hexToRgb('#ef8f2c'), 0.3);
-      ctx.strokeStyle = '#111111';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    // analog clock face + digital readout, top-right — the neutral "what time is it"
-    // indicator that replaces a moon; visible in every mode, driven by skyPhase
-    var clockR = H * 0.042;
-    var clockCx = W * 0.90, clockCy = H * 0.085;
-    drawClockFace(clockCx, clockCy, clockR, skyPhase * 24);
-    ctx.font = '800 11px Archivo, sans-serif';
-    ctx.fillStyle = 'rgba(17,17,17,0.7)';
-    ctx.textAlign = 'center';
-    ctx.fillText(fmtClock(skyPhase * 24), clockCx, clockCy + clockR + 15);
-    ctx.textAlign = 'left';
-
     // Tutorial "look here" highlight — a soft glow drawn under the particles, behind
     // nothing else, so it reads as emphasis rather than a new object in the scene.
-    if (isTutorialMode()) {
+    if (tut) {
       var hl = tut.highlight;
       if (hl) {
         var hp = domainToPx(hl.x, hl.y);
         var hr = W * hl.rFrac;
+        // warm yellow by day, a cool white wash at night — a yellow haze over a night sky
+        // reads as a light source rather than as emphasis
         var hgrad = ctx.createRadialGradient(hp.x, hp.y, 2, hp.x, hp.y, hr);
-        hgrad.addColorStop(0, 'rgba(255,228,0,0.38)');
-        hgrad.addColorStop(1, 'rgba(255,228,0,0)');
+        var hc = nightLevel > 0.45 ? '255,255,255' : '255,228,0';
+        hgrad.addColorStop(0, 'rgba(' + hc + ',' + (nightLevel > 0.45 ? 0.22 : 0.38) + ')');
+        hgrad.addColorStop(1, 'rgba(' + hc + ',0)');
         ctx.fillStyle = hgrad;
         ctx.beginPath();
         ctx.arc(hp.x, hp.y, hr, 0, Math.PI * 2);
@@ -920,45 +1091,241 @@
       ctx.stroke();
     }
 
+    // Flow arrows sit above the parcels (so the organised motion reads at a glance) but below
+    // the sun, which is drawn next — where the two cross, the sun reads as being in front.
+    drawFlowArrows();
+
+    drawSun((skyPhase - DAWN) / (DUSK - DAWN), landHeatT);
+
+    // analog clock face + digital readout, top-right — the neutral "what time is it"
+    // indicator that replaces a moon; visible in every mode
+    var clockR = H * 0.042;
+    var clockCx = W * 0.90, clockCy = H * 0.085;
+    drawClockFace(clockCx, clockCy, clockR, clockHEff);
+    drawSkyLabel(fmtClock(clockHEff), clockCx, clockCy + clockR + 15, '800 11px Archivo, sans-serif', 'center');
+
     // Two thermometers, close together right at the coastline — a direct, numeric read of
     // what the land/sea colours are already showing.
-    var landTempC = landHeatT > 0 ? 18 + landHeatT * 9 : 18 - landColdT * 5;
-    var seaTempC = 18 + dtEff * 1.2;
-    drawThermometer(W * 0.58, landTempC);
-    drawThermometer(W * 0.42, seaTempC);
+    drawThermometer(W * 0.58, landTempEff);
+    drawThermometer(W * 0.42, seaTempEff);
 
     // Four pressure badges: on the warm/rising side, low pressure sits at the ground and
     // high pressure aloft; on the cool/sinking side it's the reverse. That vertical flip is
-    // exactly what drives the circulation (inflow at the bottom, return flow up top). In the
-    // tutorial, which of the four is visible is driven explicitly by the current step; in the
-    // free simulation all four fade in together once the gradient is strong enough to matter.
-    if (mode === 'sim') {
-      var badgeAlpha = Math.min(1, Math.max(0, (Math.abs(dtEff) - 0.08) / 0.22));
-      if (badgeAlpha > 0.01) {
-        drawPressureBadges({ groundWarm: true, aloftWarm: true, groundCool: true, aloftCool: true }, badgeAlpha);
-      }
-    } else {
-      var stepBadges = tut.badges;
-      if (stepBadges.groundWarm || stepBadges.aloftWarm || stepBadges.groundCool || stepBadges.aloftCool) {
-        drawPressureBadges(stepBadges, 1);
-      }
-    }
+    // exactly what drives the circulation (inflow at the bottom, return flow up top). Each
+    // badge carries its own eased alpha, so steps can introduce them one at a time, dim them
+    // as the evening gradient collapses, and bring them back on the swapped sides at night.
+    drawPressureBadges(badgeAlphaEff);
+
+    if (tut && tut.memo) drawMemoBanner(tut.memo);
+    if (tut && tut.dayNightLabel) drawDayNightLabel();
   }
 
-  function drawPressureBadges(showSet, alpha) {
+  function drawPressureBadges(alphas) {
     var warmX = dtEff >= 0 ? 0.55 : -0.55;
     var coolX = -warmX;
     var groundPt = domainToPx(warmX, 0.15);
     var aloftPt = domainToPx(warmX, 0.85);
     var groundPtCool = domainToPx(coolX, 0.15);
     var aloftPtCool = domainToPx(coolX, 0.85);
-    if (showSet.groundWarm) drawBadge(groundPt.x, groundPt.y, 'T', '#df2a1e', alpha, 'Bodentief', false);
-    if (showSet.aloftWarm) drawBadge(aloftPt.x, aloftPt.y, 'H', '#28348f', alpha, 'Höhenhoch', true);
-    if (showSet.groundCool) drawBadge(groundPtCool.x, groundPtCool.y, 'H', '#28348f', alpha, 'Bodenhoch', false);
-    if (showSet.aloftCool) drawBadge(aloftPtCool.x, aloftPtCool.y, 'T', '#df2a1e', alpha, 'Höhentief', true);
+    drawBadge(groundPt.x, groundPt.y, 'T', '#df2a1e', alphas.groundWarm, 'Bodentief', false);
+    drawBadge(aloftPt.x, aloftPt.y, 'H', '#28348f', alphas.aloftWarm, 'Höhenhoch', true);
+    drawBadge(groundPtCool.x, groundPtCool.y, 'H', '#28348f', alphas.groundCool, 'Bodenhoch', false);
+    drawBadge(aloftPtCool.x, aloftPtCool.y, 'T', '#df2a1e', alphas.aloftCool, 'Höhentief', true);
+  }
+
+  // ============ SUN ============
+  // Rises and sets on a fixed vertical line above the coastline, only above the horizon
+  // between the dawn and dusk calm-crossings. No moon at night — that would risk looking like
+  // the moon is what flips the wind, which it isn't. The clock is the honest night indicator.
+  function drawSun(dayFrac, landHeatT) {
+    if (!(dayFrac >= 0 && dayFrac <= 1)) return;
+    var sunX = W * 0.5;
+    var sunLowY = atmoTop + (groundY - atmoTop) * 0.62;
+    var sunHighY = atmoTop + (groundY - atmoTop) * 0.08;
+    var sunY = lerp(sunLowY, sunHighY, Math.sin(Math.PI * dayFrac));
+
+    var glowR = sunR * (1.6 + 0.5 * landHeatT);
+    var grad = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, glowR);
+    grad.addColorStop(0, 'rgba(255,228,0,' + (0.35 * (0.4 + landHeatT)) + ')');
+    grad.addColorStop(1, 'rgba(255,228,0,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, glowR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#ef8f2c';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    for (var ri = 0; ri < 8; ri++) {
+      var a = (ri / 8) * Math.PI * 2;
+      var r1 = sunR + 4, r2 = sunR + 9 + 3 * landHeatT;
+      ctx.beginPath();
+      ctx.moveTo(sunX + Math.cos(a) * r1, sunY + Math.sin(a) * r1);
+      ctx.lineTo(sunX + Math.cos(a) * r2, sunY + Math.sin(a) * r2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = lerpColor(hexToRgb('#ffe400'), hexToRgb('#ef8f2c'), 0.3);
+    ctx.strokeStyle = '#111111';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // ============ FLOW ARROWS ============
+  // The four legs of the circulation, drawn as an explicit circuit: inflow along the surface,
+  // rising over the warm side, return flow aloft, sinking over the cool side. They sit in the
+  // clear band between the ground badges and the aloft badges, and each leg's length grows
+  // with the strength of the circulation, so a weakening evening breeze visibly shrinks.
+  var ARROW_GROUND_Y = 0.28, ARROW_ALOFT_Y = 0.68;
+  var ARROW_X = 0.55, ARROW_VERT_Y0 = 0.33, ARROW_VERT_Y1 = 0.63;
+
+  function drawFlowArrows() {
+    var warmX = dtEff >= 0 ? ARROW_X : -ARROW_X;
+    var coolX = -warmX;
+    var gDir = groundWind() >= 0 ? 1 : -1;
+    var gScale = 0.45 + 0.55 * Math.min(1, Math.abs(groundWind()) / 0.6);
+    var vScale = 0.45 + 0.55 * Math.min(1, Math.abs(dtEff) / 0.6);
+
+    // surface inflow, across the coast, toward the low
+    var gHalf = ARROW_X * gScale;
+    drawArrow(domainToPx(-gHalf * gDir, ARROW_GROUND_Y), domainToPx(gHalf * gDir, ARROW_GROUND_Y),
+      arrowAlphaEff.ground, '#df2a1e', gDir > 0 ? 'SEEWIND' : 'LANDWIND');
+
+    // return flow aloft, in the opposite direction
+    var aHalf = ARROW_X * vScale;
+    drawArrow(domainToPx(aHalf * gDir, ARROW_ALOFT_Y), domainToPx(-aHalf * gDir, ARROW_ALOFT_Y),
+      arrowAlphaEff.aloft, '#28348f', null);
+
+    // rising over the warm side, sinking over the cool side
+    var vMid = (ARROW_VERT_Y0 + ARROW_VERT_Y1) / 2;
+    var vHalf = (ARROW_VERT_Y1 - ARROW_VERT_Y0) / 2 * vScale;
+    drawArrow(domainToPx(warmX, vMid - vHalf), domainToPx(warmX, vMid + vHalf),
+      arrowAlphaEff.up, '#ef8f2c', null);
+    drawArrow(domainToPx(coolX, vMid + vHalf), domainToPx(coolX, vMid - vHalf),
+      arrowAlphaEff.down, '#1093c4', null);
+  }
+
+  function drawArrow(p1, p2, alpha, color, label) {
+    if (alpha <= 0.02) return;
+    var dx = p2.x - p1.x, dy = p2.y - p1.y;
+    var len = Math.sqrt(dx * dx + dy * dy);
+    if (len < 10) return;
+    var ux = dx / len, uy = dy / len;
+    var head = Math.min(15, len * 0.34);
+    var sx = p2.x - ux * head, sy = p2.y - uy * head;
+    var nx = -uy, ny = ux;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // white halo underneath keeps the arrow legible over sky, sea, land and parcels alike
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(sx, sy); ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(sx, sy); ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(p2.x, p2.y);
+    ctx.lineTo(sx + nx * 8.5, sy + ny * 8.5);
+    ctx.lineTo(sx - nx * 8.5, sy - ny * 8.5);
+    ctx.closePath();
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.fill();
+
+    if (label) {
+      var mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2 - 13;
+      ctx.font = '800 9.5px Archivo, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.strokeText(label, mx, my);
+      ctx.fillStyle = '#111111';
+      ctx.fillText(label, mx, my);
+      ctx.textAlign = 'left';
+    }
+    ctx.restore();
+  }
+
+  // ============ OVERLAYS ============
+  function drawMemoBanner(text) {
+    var padX = 10, boxX = W * 0.04, boxW = W * 0.92;
+    var lines = wrapText(text, boxW - padX * 2, '700 9.5px Archivo, sans-serif');
+    var lineH = 12.5;
+    var boxH = lines.length * lineH + 14;
+    var boxY = H - boxH - 6;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(242,226,192,0.96)';
+    ctx.strokeStyle = '#111111';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.rect(boxX, boxY, boxW, boxH);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = '700 9.5px Archivo, sans-serif';
+    ctx.fillStyle = '#111111';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    for (var i = 0; i < lines.length; i++) {
+      ctx.fillText(lines[i], boxX + boxW / 2, boxY + 16 + i * lineH);
+    }
+    ctx.textAlign = 'left';
+    ctx.restore();
+  }
+
+  function drawDayNightLabel() {
+    var isDay = sVal >= S0;
+    var label = isDay ? 'TAG' : 'NACHT';
+    var cx = W * 0.5, cy = H * 0.05;
+    ctx.save();
+    ctx.font = '800 10px Archivo, sans-serif';
+    var w = ctx.measureText(label).width + 18;
+    ctx.fillStyle = isDay ? '#ffe400' : '#28348f';
+    ctx.strokeStyle = '#111111';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.rect(cx - w / 2, cy - 9, w, 18);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = isDay ? '#111111' : '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, cx, cy + 1);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.restore();
+  }
+
+  function wrapText(text, maxW, font) {
+    ctx.save();
+    ctx.font = font;
+    var words = text.split(' ');
+    var lines = [], line = '';
+    for (var i = 0; i < words.length; i++) {
+      var test = line ? line + ' ' + words[i] : words[i];
+      if (ctx.measureText(test).width > maxW && line) {
+        lines.push(line);
+        line = words[i];
+      } else {
+        line = test;
+      }
+    }
+    if (line) lines.push(line);
+    ctx.restore();
+    return lines;
   }
 
   function drawBadge(x, y, letter, color, alpha, caption, captionBelow) {
+    if (alpha <= 0.02) return;
     var r = Math.max(12, W * 0.04);
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -976,11 +1343,8 @@
     ctx.fillText(letter, x, y + 1);
 
     if (caption) {
-      ctx.font = '800 8.5px Archivo, sans-serif';
-      ctx.fillStyle = '#111111';
-      ctx.textAlign = 'center';
       var capY = captionBelow ? y + r + 12 : y - r - 7;
-      ctx.fillText(caption.toUpperCase(), x, capY);
+      drawSkyLabel(caption.toUpperCase(), x, capY, '800 8.5px Archivo, sans-serif', 'center');
     }
 
     ctx.textAlign = 'left';
@@ -1074,8 +1438,9 @@
     ctx.beginPath(); ctx.arc(poleX - armHalf, armY, 1.8, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(poleX + armHalf, armY, 1.8, 0, Math.PI * 2); ctx.fill();
 
-    var strength = Math.min(1, Math.abs(dtEff) / 0.45);
-    var dir = dtEff >= 0 ? 1 : -1;
+    var gw = groundWind();
+    var strength = Math.min(1, Math.abs(gw) / 0.45);
+    var dir = gw >= 0 ? 1 : -1;
     var shaftLen = W * (0.05 + 0.14 * strength);
     var half = shaftLen * 0.5;
 
@@ -1113,26 +1478,25 @@
   }
 
   // ============ READOUT ============
+  // The readout reports the surface wind, not the raw circulation strength: a step where warm
+  // air only rises straight up over the land has no sea breeze at the beach yet, and the
+  // status line, the strength dots and the vane all agree on that.
   function updateReadout() {
-    var absDt = Math.abs(dtEff);
-    if (absDt < 0.08) {
+    var gw = groundWind();
+    var absGw = Math.abs(gw);
+    if (absGw < 0.08) {
       roStatus.textContent = 'Ruhig – kein Gefälle';
-    } else if (dtEff > 0) {
+    } else if (gw > 0) {
       roStatus.textContent = 'Seewind weht → Land';
     } else {
       roStatus.textContent = 'Landwind weht → Meer';
     }
-    // Land has almost no heat capacity, so it swings a lot; the sea has a huge one, so it
-    // only ever nudges a little — in the SAME direction as the land, day or night.
-    var baseTemp = 18;
-    var landTemp = Math.round(baseTemp + dtEff * 9);
-    var seaTemp = Math.round(baseTemp + dtEff * 1.2);
-    roDt.textContent = 'Land ' + landTemp + '° · Meer ' + seaTemp + '°';
-    var lvl = Math.round(Math.min(1, absDt) * 5);
+    roDt.textContent = 'Land ' + Math.round(landTempEff) + '° · Meer ' + Math.round(seaTempEff) + '°';
+    var lvl = Math.round(Math.min(1, absGw) * 5);
     for (var i = 0; i < windDots.length; i++) {
       windDots[i].classList.toggle('on', i < lvl);
     }
-    roClock.textContent = fmtClock(phase * 24);
+    roClock.textContent = fmtClock(clockHEff);
   }
 
   // ============ SIM CONTROLS ============
@@ -1173,6 +1537,10 @@
     cycleT = 0;
     updatePhaseAndS();
     dtEff = 0;
+    clockHEff = clockHTarget = phase * 24;
+    landTempEff = landTempTarget = BASE_TEMP;
+    seaTempEff = seaTempTarget = BASE_TEMP;
+    updateOverlayAlphas(999, null);
     initParticles();
     updatePrimaryButton();
   });
@@ -1194,6 +1562,14 @@
     cycleT = 0;
     updatePhaseAndS();
     dtEff = 0;
+    uScaleEff = uScaleTarget = 1;
+    wScaleEff = wScaleTarget = 1;
+    activeEff = activeTarget = 1;
+    flowSide = null;
+    clockHEff = clockHTarget = phase * 24;
+    landTempEff = landTempTarget = BASE_TEMP;
+    seaTempEff = seaTempTarget = BASE_TEMP;
+    updateOverlayAlphas(999, null);
     initParticles();
     updatePrimaryButton();
   }
@@ -1204,9 +1580,8 @@
     simPanel.style.display = 'none';
     tutorialPanel.style.display = '';
     tutorialIndex = 0;
-    dtEff = 0;
-    dtTarget = 0;
     initParticles();
+    snapToStep();
     updateTutorialUI();
   }
 
@@ -1218,10 +1593,25 @@
   modeExpertBtn.addEventListener('click', function () { if (mode !== 'expert') enterExpertMode(); });
 
   // ============ TUTORIAL CONTROLS ============
+  // Arm the closing overview step's free-running cycle from wherever the clock currently
+  // stands, so the 24-hour run continues the story rather than jumping back to dawn.
+  var autoCycleArmed = false;
+
   function updateTutorialUI() {
     var steps = currentTutorialSteps();
     var step = steps[tutorialIndex];
     var isLast = tutorialIndex === steps.length - 1;
+
+    if (step.autoCycle) {
+      if (!autoCycleArmed) {
+        cycleT = (clockHEff / 24 - PHASE_OFFSET) * DAY_PERIOD;
+        updatePhaseAndS();
+        autoCycleArmed = true;
+      }
+    } else {
+      autoCycleArmed = false;
+    }
+
     tutorialCaption.textContent = step.caption;
     tutorialCaption.classList.toggle('note', !!step.note);
     tutorialProgress.textContent = 'Schritt ' + (tutorialIndex + 1) + ' von ' + steps.length;
@@ -1296,6 +1686,7 @@
   setupViewToggle();
   layout();
   updatePrimaryButton();
+  snapToStep();
   updateTutorialUI();
   lastT = performance.now();
   requestAnimationFrame(frame);
